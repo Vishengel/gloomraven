@@ -5,6 +5,7 @@ import sys
 
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.gloomraven_manager import GloomravenManager
+from gloomraven.log_config import configure_logging
 from gloomraven.settings import SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import (
@@ -51,6 +52,7 @@ def _exit_on_sigterm(signum: int, _) -> None:
 
 
 if __name__ == "__main__":
+    configure_logging()
     args = get_args()
     smartlight_client_class = smartlight_class_factory(args.sl_type)
     smartlight_client = smartlight_client_class(args.sl_ip) if args.sl_ip else smartlight_client_class()

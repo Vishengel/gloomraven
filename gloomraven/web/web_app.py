@@ -1,15 +1,18 @@
 import logging
+from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from threading import Thread
-from typing import Any
+from typing import Annotated, Any
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.gloomraven_manager import GloomravenManager
+from gloomraven.log_reader import read_log_records
 from gloomraven.settings import Settings, SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import AvailableLight
@@ -31,6 +34,14 @@ class Status(BaseModel):
     n_controlled_lights: int
     demo_elements: dict[str, str] | None  # Like active_elements, while a demo runs
     demo_seconds_left: int | None
+
+
+class LogLevel(StrEnum):
+    DEBUG = "DEBUG"
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+    CRITICAL = "CRITICAL"
 
 
 class Lights(BaseModel):
@@ -168,6 +179,16 @@ def create_app(
     def rediscover_lights() -> Lights:
         _get_controller(manager).rediscover_lights()
         return get_lights()
+
+    @app.get("/api/logs")
+    def get_logs(
+        level: LogLevel = LogLevel.DEBUG,
+        since: datetime | None = None,  # ISO 8601 with a time zone, e.g. 2026-11-29T19:00Z
+        limit: Annotated[int, Query(ge=1, le=10_000)] = 500,
+    ) -> list[dict[str, Any]]:
+        if since is not None and since.tzinfo is None:
+            raise HTTPException(status_code=422, detail="since needs a time zone, e.g. 2026-11-29T19:00Z")
+        return read_log_records(min_level=logging.getLevelNamesMapping()[level], since=since, limit=limit)
 
     return app
 

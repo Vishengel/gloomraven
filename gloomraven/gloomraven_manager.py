@@ -1,10 +1,8 @@
 import logging
 import socket
-import sys
 import time
 from contextlib import nullcontext
 
-from gloomraven.config import BASECONFIG
 from gloomraven.data_model.game_state import GameState
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
@@ -12,7 +10,6 @@ from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
 )
 from gloomraven.smartlight_control.smartlight_controller import SmartlightController
 
-logging.basicConfig(stream=sys.stdout, level=BASECONFIG.log_level)
 logger = logging.getLogger(__name__)
 
 
