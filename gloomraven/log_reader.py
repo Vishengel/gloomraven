@@ -11,6 +11,7 @@ def read_log_records(
     min_level: int = logging.DEBUG,
     since: datetime | None = None,
     limit: int = 500,
+    update_id: str | None = None,
     log_path: Path = CONFIG.log_path,
 ) -> list[dict[str, Any]]:
     """
@@ -19,6 +20,7 @@ def read_log_records(
     :param min_level: Leave out records below this level.
     :param since: Leave out records from before this time. Needs a time zone, as the records are in UTC.
     :param limit: The maximum number of records, counted from the newest.
+    :param update_id: Only the records of this X-Haven update.
     """
     records = [
         record
@@ -26,6 +28,7 @@ def read_log_records(
         for record in _read_records(path)
         if logging.getLevelNamesMapping().get(record.get("level", ""), logging.NOTSET) >= min_level
         and (since is None or datetime.fromisoformat(record["timestamp"]) >= since)
+        and (update_id is None or record.get("update_id") == update_id)
     ]
     return records[-limit:]
 

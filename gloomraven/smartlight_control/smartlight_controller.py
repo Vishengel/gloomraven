@@ -8,6 +8,7 @@ from typing import Self
 
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.game_state import GameState
+from gloomraven.log_config import get_update_id, set_update_id
 from gloomraven.settings import Settings
 from gloomraven.smartlight_control.light_color import LightColor
 from gloomraven.smartlight_control.light_modes import (
@@ -45,6 +46,7 @@ class SmartlightController:
 
         # Each is replaced as a whole on every change, so the update thread never sees a half-built dict
         self.game_elements: dict[Element, ElementLevel] = {}
+        self.game_elements_update_id: str | None = None  # The X-Haven update that set game_elements
         # Elements set from the web UI to try the settings out. Shown instead of the game's while not None
         self.demo_elements: dict[Element, ElementLevel] | None = None
         self._demo_ends_at = 0.0  # time.monotonic()
@@ -91,6 +93,7 @@ class SmartlightController:
         }
         if game_elements != self.game_elements:
             logger.debug("Change in elements detected. Currently active elements: %s", game_elements)
+            self.game_elements_update_id = get_update_id()
             self.game_elements = game_elements
             self._wake_event.set()
 
@@ -148,6 +151,8 @@ class SmartlightController:
         shown_elements: dict[Element, ElementLevel] = {}
 
         while not self._stop_event.is_set():
+            # A demo comes from the web UI, not from an X-Haven update
+            set_update_id(self.game_elements_update_id if self.demo_elements is None else None)
             if self.demo_elements is not None and time.monotonic() >= self._demo_ends_at:
                 self.stop_demo()
 

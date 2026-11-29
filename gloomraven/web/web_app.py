@@ -185,10 +185,13 @@ def create_app(
         level: LogLevel = LogLevel.DEBUG,
         since: datetime | None = None,  # ISO 8601 with a time zone, e.g. 2026-11-29T19:00Z
         limit: Annotated[int, Query(ge=1, le=10_000)] = 500,
+        update_id: str | None = None,
     ) -> list[dict[str, Any]]:
         if since is not None and since.tzinfo is None:
             raise HTTPException(status_code=422, detail="since needs a time zone, e.g. 2026-11-29T19:00Z")
-        return read_log_records(min_level=logging.getLevelNamesMapping()[level], since=since, limit=limit)
+        return read_log_records(
+            min_level=logging.getLevelNamesMapping()[level], since=since, limit=limit, update_id=update_id
+        )
 
     return app
 
