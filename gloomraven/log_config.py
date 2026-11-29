@@ -2,9 +2,11 @@ import logging
 import logging.config
 import sys
 import threading
+from contextvars import ContextVar
 from pathlib import Path
 from types import TracebackType
 from typing import Any
+from uuid import uuid4
 
 from gloomraven.config import BASECONFIG, PROJECT_ROOT_PATH, BaseConfig
 
@@ -18,16 +20,42 @@ class Config(BaseConfig):
 
 CONFIG = Config()
 
+# Short id of the X-Haven update being handled, put on every log line it causes, so one update can be followed
+# from the received game state to each light command
+_update_id: ContextVar[str | None] = ContextVar("update_id", default=None)
+
+
+def start_update() -> str:
+    update_id = uuid4().hex[:8]
+    _update_id.set(update_id)
+    return update_id
+
+
+def get_update_id() -> str | None:
+    return _update_id.get()
+
+
+def set_update_id(update_id: str | None) -> None:
+    """Carry an update id over to another thread, such as the one that changes the lights."""
+    _update_id.set(update_id)
+
+
+class UpdateIdFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.update_id = _update_id.get()
+        return True
+
 
 def get_log_config(log_path: Path) -> dict[str, Any]:
     return {
         "version": 1,
         "disable_existing_loggers": False,
+        "filters": {"update_id": {"()": UpdateIdFilter}},
         "formatters": {
             "text": {"format": "%(levelname)s:%(name)s:%(message)s"},
             "json": {
                 "()": "pythonjsonlogger.json.JsonFormatter",
-                "format": "%(levelname)s %(name)s %(threadName)s %(message)s",
+                "format": "%(levelname)s %(name)s %(threadName)s %(update_id)s %(message)s",
                 "rename_fields": {"levelname": "level", "name": "logger", "threadName": "thread"},
                 "timestamp": True,  # ISO 8601 in UTC, under "timestamp"
             },
@@ -41,6 +69,7 @@ def get_log_config(log_path: Path) -> dict[str, Any]:
                 "backupCount": CONFIG.log_backup_count,
                 "encoding": "utf-8",
                 "formatter": "json",
+                "filters": ["update_id"],
             },
         },
         "root": {"level": BASECONFIG.log_level, "handlers": ["stdout", "file"]},

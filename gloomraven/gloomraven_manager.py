@@ -5,6 +5,7 @@ from contextlib import nullcontext
 
 from gloomraven.data_model.game_state import GameState
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
+from gloomraven.log_config import start_update
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     SmartlightClient,
 )
@@ -64,6 +65,7 @@ class GloomravenManager:
     def _process_game_states(self, connection: socket.socket) -> None:
         with connection:
             while True:
+                start_update()
                 if game_state := self.gloomhaven_client.receive_data(connection):
                     self.update(game_state)
 
