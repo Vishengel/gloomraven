@@ -73,7 +73,7 @@ class PhilipsHueClient(SmartlightClient):
             # One request for all lights; the bridge keys them by id as a string
             all_lights = self.bridge.get_light()
         except (PhueException, OSError) as exc:
-            logger.warning("Could not read the state of the Hue lights, they won't be restored: %s", exc)
+            logger.warning("Could not read the state of the Hue lights, they won't be restored: %r", exc)
             return {}
         return {light_id: all_lights[str(light_id)]["state"] for light_id in light_ids if str(light_id) in all_lights}
 
@@ -82,14 +82,14 @@ class PhilipsHueClient(SmartlightClient):
             try:
                 self.bridge.set_light(light_id, _get_state_params_to_restore(state))
             except (PhueException, OSError) as exc:
-                logger.error("Failed to restore the state of Hue light %s: %s", light_id, exc)
+                logger.error("Failed to restore the state of Hue light %s: %r", light_id, exc)
 
     def get_all_light_ids(self) -> list[int]:
         """Get the IDs of the configured lights, or of all lights if none are configured."""
         try:
             name_to_light = self.bridge.get_light_objects("name")
         except (PhueException, OSError) as exc:
-            logger.error("Failed to get lights from Philips Hue bridge: %s", exc)
+            logger.error("Failed to get lights from Philips Hue bridge: %r", exc)
             return []
 
         if not self.light_names:
@@ -109,7 +109,7 @@ class PhilipsHueClient(SmartlightClient):
             # One "breathe" cycle, after which the bridge puts the light back as it was
             self.bridge.set_light(light_ids, {"alert": "select"})
         except (PhueException, OSError) as exc:
-            logger.error("Failed to pulse Hue lights %s: %s", light_keys, exc)
+            logger.error("Failed to pulse Hue lights %s: %r", light_keys, exc)
 
     def rediscover_lights(self) -> None:
         pass  # The bridge keeps track of its lights, and they're read from it every time
