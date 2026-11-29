@@ -73,7 +73,8 @@
       --c: var(--muted);
       padding: 4px 12px; border-radius: 999px; border: 1px solid var(--c);
       font: 600 0.9rem var(--serif); letter-spacing: 0.06em; text-transform: capitalize;
-      color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent);
+      /* Lightened, so dark colours like a deep blue stay readable on the dark background */
+      color: color-mix(in srgb, var(--c) 65%, white); background: color-mix(in srgb, var(--c) 12%, transparent);
       box-shadow: 0 0 12px color-mix(in srgb, var(--c) 45%, transparent);
       animation: smoulder 3s ease-in-out infinite;
     }
@@ -155,6 +156,34 @@
     .setting-header { display: flex; justify-content: space-between; gap: 8px; }
     .setting output { font: 600 1rem var(--serif); color: var(--bronze); }
     .setting input[type=range] { width: 100%; accent-color: var(--bronze); }
+    select {
+      width: 100%; padding: 8px; border: 1px solid var(--card-edge); border-radius: 6px;
+      background: var(--bg); color: var(--text); font: inherit;
+    }
+    .toggle { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
+    .toggle input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--bronze); }
+
+    /* Element colours: a colour swatch and a brightness slider per element */
+    .element-color {
+      display: grid; grid-template-columns: 5.5rem 44px 1fr auto; align-items: center; gap: 10px; padding: 6px 0;
+    }
+    .element-color .name {
+      font: 600 0.95rem var(--serif); text-transform: capitalize; color: color-mix(in srgb, var(--c) 65%, white);
+    }
+    .element-color input[type=color] {
+      width: 44px; height: 32px; padding: 0; border: 1px solid var(--card-edge); border-radius: 6px;
+      background: none; cursor: pointer;
+    }
+    .element-color input[type=range] { width: 100%; min-width: 0; accent-color: var(--c); }
+    .element-color output { font-size: 0.85rem; color: var(--muted); min-width: 2.6rem; text-align: right; }
+    .element-color .link { grid-column: 2 / -1; justify-self: start; padding: 0; font-size: 0.85rem; }
+
+    /* Demo: element buttons that go inert, strong, waning, inert when tapped */
+    #demo-elements { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+    #demo-elements button { flex: none; }
+    #demo-elements .element { cursor: pointer; animation: none; box-shadow: none; }
+    #demo-elements .element.INERT { --c: var(--muted) !important; opacity: 0.55; border-style: dotted; }
+    .demo-banner { color: var(--bronze); font-weight: 600; }
   </style>
 </head>
 <body>
@@ -178,6 +207,7 @@
     </section>
     <section>
       <h2>Active elements</h2>
+      <div id="demo-banner" class="demo-banner detail" hidden></div>
       <div id="elements" class="muted">–</div>
       <div id="lights" class="muted detail"></div>
     </section>
@@ -202,9 +232,26 @@
       <div id="lights-message" class="muted detail" role="status"></div>
     </section>
     <section>
+      <h2>Demo</h2>
+      <p class="muted detail">
+        Tap an element to make it strong, again for waning, and again to clear it. The selected lights show them
+        with the current settings, and go back to the game after 2 minutes.
+      </p>
+      <div id="demo-elements"></div>
+      <div class="link-row">
+        <button id="stop-demo" class="link" hidden>Stop the demo</button>
+        <span id="demo-status" class="muted detail" role="status"></span>
+      </div>
+    </section>
+    <section>
       <h2>Settings</h2>
       <div id="settings"></div>
       <div id="settings-message" class="muted detail" role="status"></div>
+    </section>
+    <section>
+      <h2>Element colours</h2>
+      <div id="element-colors"></div>
+      <div class="link-row"><button id="reset-colors" class="link">Reset all colours to the defaults</button></div>
     </section>
     <!-- Only shown while the light selection has unsaved changes -->
     <div id="save-bar" hidden>
@@ -245,7 +292,10 @@
     byId("scenario").textContent =
       status.scenario === null ? "No game state received yet" : `${status.scenario}, round ${status.round}`;
 
-    const elements = Object.entries(status.active_elements);
+    const demoRuns = status.demo_elements !== null;
+    byId("demo-banner").hidden = !demoRuns;
+    byId("demo-banner").textContent = demoRuns ? `Demo on the lights, ${formatSeconds(status.demo_seconds_left)} left` : "";
+    const elements = Object.entries(demoRuns ? status.demo_elements : status.active_elements);
     byId("elements").replaceChildren(...elements.map(([name, level]) => element("span", {
       className: `element ${name} ${level}`,
       textContent: `${name.toLowerCase()}${level === "HALF" ? " (waning)" : ""}`,
@@ -255,6 +305,7 @@
     document.body.dataset.element = strongest ? strongest[0] : "";
 
     byId("lights").textContent = `${status.n_controlled_lights} lights follow the elements`;
+    renderDemo(status);
   }
 
   async function refresh() {
@@ -446,9 +497,13 @@
     callLightsApi("PUT", "/api/lights/names", { names });
   });
 
-  // Settings: one slider per integer setting with a minimum and maximum, built from the settings' JSON schema
+  // Settings: built from the settings' JSON schema. A slider per integer setting with a minimum and maximum, a
+  // tick box per true/false setting and a list for the light mode. Settings that only matter in some light modes
+  // say so with "modes", and are hidden in the others
 
-  function settingSlider(key, field, value, values) {
+  let settings = null;
+
+  function settingSlider(key, field, value) {
     const unit = field.unit ?? "";
     const output = element("output", { textContent: `${value} ${unit}` });
     const slider = element("input", {
@@ -456,7 +511,7 @@
     });
     slider.addEventListener("input", () => (output.textContent = `${slider.value} ${unit}`));
     // Saved when the slider is let go, not on every step
-    slider.addEventListener("change", () => saveSettings({ ...values, [key]: Number(slider.value) }));
+    slider.addEventListener("change", () => saveSettings({ ...settings.values, [key]: Number(slider.value) }));
     return element("div", { className: "setting" }, [
       element("div", { className: "setting-header" }, [element("label", { htmlFor: slider.id, textContent: field.title }), output]),
       slider,
@@ -464,12 +519,90 @@
     ]);
   }
 
-  function renderSettings({ values, json_schema }) {
-    const sliders = Object.entries(json_schema.properties)
-      .filter(([, field]) => field.type === "integer" && "minimum" in field && "maximum" in field)
-      .map(([key, field]) => settingSlider(key, field, values[key], values));
-    byId("settings").replaceChildren(...sliders);
+  function settingToggle(key, field, value) {
+    const checkbox = element("input", { type: "checkbox", checked: value });
+    checkbox.addEventListener("change", () => saveSettings({ ...settings.values, [key]: checkbox.checked }));
+    return element("label", { className: "toggle" }, [
+      checkbox,
+      element("span", {}, [field.title, element("div", { className: "muted detail", textContent: field.description ?? "" })]),
+    ]);
   }
+
+  function settingChoice(key, field, value, options) {
+    const select = element("select", { id: `setting-${key}` }, options.map((option) =>
+      element("option", { value: option, textContent: field.option_titles?.[option] ?? option, selected: option === value })));
+    select.addEventListener("change", () => saveSettings({ ...settings.values, [key]: select.value }));
+    return element("div", { className: "setting" }, [
+      element("label", { htmlFor: select.id, textContent: field.title }),
+      select,
+      element("div", { className: "muted detail", textContent: field.option_descriptions?.[value] ?? "" }),
+    ]);
+  }
+
+  function renderSettings(result) {
+    settings = result;
+    const { values, json_schema } = result;
+    const fields = Object.entries(json_schema.properties)
+      .filter(([, field]) => !field.modes || field.modes.includes(values.light_mode))
+      .map(([key, field]) => {
+        if (field.type === "integer" && "minimum" in field && "maximum" in field) return settingSlider(key, field, values[key]);
+        if (field.type === "boolean") return settingToggle(key, field, values[key]);
+        const enumName = field.$ref?.split("/").at(-1);
+        const options = json_schema.$defs?.[enumName]?.enum;
+        return options ? settingChoice(key, field, values[key], options) : null;
+      })
+      .filter(Boolean);
+    byId("settings").replaceChildren(...fields);
+    renderElementColors();
+  }
+
+  // Element colours. The defaults come from the schema, so resetting needs nothing from the server
+
+  const ELEMENT_NAMES = ["fire", "ice", "air", "earth", "light", "dark"];
+  const defaultElementColor = (name) => settings.json_schema.$defs.ElementColors.properties[name].default;
+
+  function saveElementColor(name, elementColor) {
+    const elementColors = { ...settings.values.element_colors, [name]: elementColor };
+    return saveSettings({ ...settings.values, element_colors: elementColors });
+  }
+
+  function elementColorRow(name) {
+    const value = settings.values.element_colors[name];
+    const swatch = element("input", { type: "color", value: value.color, title: `Colour of ${name}` });
+    swatch.setAttribute("aria-label", `Colour of ${name}`);
+    const output = element("output", { textContent: `${value.brightness}%` });
+    const slider = element("input", { type: "range", min: 1, max: 100, value: value.brightness });
+    slider.setAttribute("aria-label", `Brightness of ${name}`);
+    const current = () => ({ color: swatch.value, brightness: Number(slider.value) });
+    // Preview on the page while picking; saved once the picker closes or the slider is let go
+    swatch.addEventListener("input", () => document.documentElement.style.setProperty(`--${name}`, swatch.value));
+    swatch.addEventListener("change", () => saveElementColor(name, current()));
+    slider.addEventListener("input", () => (output.textContent = `${slider.value}%`));
+    slider.addEventListener("change", () => saveElementColor(name, current()));
+    const isDefault = JSON.stringify(value) === JSON.stringify(defaultElementColor(name));
+    const reset = element("button", { className: "link", textContent: "Reset to default", hidden: isDefault });
+    reset.addEventListener("click", () => saveElementColor(name, defaultElementColor(name)));
+    const row = element("div", { className: "element-color" }, [
+      element("span", { className: "name", textContent: name }), swatch, slider, output, reset,
+    ]);
+    row.style.setProperty("--c", `var(--${name})`);
+    return row;
+  }
+
+  function renderElementColors() {
+    for (const name of ELEMENT_NAMES) {
+      document.documentElement.style.setProperty(`--${name}`, settings.values.element_colors[name].color);
+    }
+    byId("element-colors").replaceChildren(...ELEMENT_NAMES.map(elementColorRow));
+    const allDefault = ELEMENT_NAMES.every((name) =>
+      JSON.stringify(settings.values.element_colors[name]) === JSON.stringify(defaultElementColor(name)));
+    byId("reset-colors").disabled = allDefault;
+  }
+
+  byId("reset-colors").addEventListener("click", () => {
+    const elementColors = Object.fromEntries(ELEMENT_NAMES.map((name) => [name, defaultElementColor(name)]));
+    saveSettings({ ...settings.values, element_colors: elementColors });
+  });
 
   async function callSettingsApi(method, values) {
     try {
@@ -482,12 +615,58 @@
       if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
       renderSettings(result);
       byId("settings-message").textContent = method === "GET" ? "" : "Saved";
+      if (method !== "GET") setTimeout(() => (byId("settings-message").textContent = ""), 2000);
     } catch (error) {
       byId("settings-message").textContent = `Failed: ${error.message}`;
     }
   }
 
   const saveSettings = (values) => callSettingsApi("PUT", values);
+
+  // Demo: the element buttons show the demo's elements while it runs. Tapping one starts or changes the demo
+
+  const DEMO_LEVELS = ["INERT", "FULL", "HALF"];
+  let demoElements = {};
+
+  const formatSeconds = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+  function renderDemo(status) {
+    demoElements = status.demo_elements ?? {};
+    byId("demo-elements").replaceChildren(...ELEMENT_NAMES.map((name) => {
+      const upperName = name.toUpperCase();
+      const level = demoElements[upperName] ?? "INERT";
+      const button = element("button", {
+        className: `element ${upperName} ${level}`,
+        textContent: `${name}${level === "HALF" ? " (waning)" : ""}`,
+      });
+      button.setAttribute("aria-pressed", level !== "INERT");
+      button.addEventListener("click", () => {
+        const nextLevel = DEMO_LEVELS[(DEMO_LEVELS.indexOf(level) + 1) % DEMO_LEVELS.length];
+        callDemoApi("PUT", { elements: { ...demoElements, [upperName]: nextLevel } });
+      });
+      return button;
+    }));
+    const demoRuns = status.demo_elements !== null;
+    byId("stop-demo").hidden = !demoRuns;
+    byId("demo-status").textContent = demoRuns ? `Running, ${formatSeconds(status.demo_seconds_left)} left` : "";
+  }
+
+  async function callDemoApi(method, body) {
+    try {
+      const response = await fetch("/api/demo", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body && JSON.stringify(body),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
+      render(result);
+    } catch (error) {
+      byId("demo-status").textContent = `Failed: ${error.message}`;
+    }
+  }
+
+  byId("stop-demo").addEventListener("click", () => callDemoApi("DELETE"));
 
   // Views, kept in the URL hash so the back button and a bookmark work
 
