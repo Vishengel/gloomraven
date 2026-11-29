@@ -45,7 +45,7 @@ class GloomravenManager:
                     connection = self.gloomhaven_client.connect()
                 except OSError as exc:
                     logger.warning(
-                        "Could not connect to the X-Haven server at %s:%s: %s. Retrying in %s seconds",
+                        "Could not connect to the X-Haven server at %s:%s: %r. Retrying in %s seconds",
                         self.gloomhaven_client.server_ip,
                         self.gloomhaven_client.server_port,
                         exc,
@@ -60,7 +60,7 @@ class GloomravenManager:
                 try:
                     self._process_game_states(connection)
                 except OSError as exc:
-                    logger.warning("Lost the connection to the X-Haven server: %s", exc)
+                    logger.warning("Lost the connection to the X-Haven server: %r", exc)
                 finally:
                     self.connected_to_x_haven = False
 
