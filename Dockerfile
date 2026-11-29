@@ -22,7 +22,8 @@ RUN useradd --system --home-dir /data --create-home gloomraven
 USER gloomraven
 ENV HOME=/data \
     LIGHT_SELECTION_PATH=/data/light_selection.json \
-    SETTINGS_PATH=/data/settings.json
+    SETTINGS_PATH=/data/settings.json \
+    LOG_PATH=/data/logs/gloomraven.jsonl
 VOLUME /data
 
 ENTRYPOINT ["python", "-m", "gloomraven.main"]

@@ -12,6 +12,7 @@ dependencies = [
     "pywizlight>=0.6.3",
     "fastapi>=0.165.0",
     "uvicorn>=0.54.0",
+    "python-json-logger>=4.2.0",
 ]
 
 [dependency-groups]
