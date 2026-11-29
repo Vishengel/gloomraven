@@ -6,6 +6,7 @@ from typing import Any
 from pywizlight import PilotBuilder, discovery, wizlight
 from pywizlight.exceptions import WizLightError
 
+from gloomraven.smartlight_control.light_color import WARM_WHITE_KELVIN, LightColor
 from gloomraven.smartlight_control.smartlight_clients.config import CONFIG
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     AvailableLight,
@@ -208,32 +209,34 @@ class PhilipsWizClient(SmartlightClient):
             for light in self.discovered_lights
         ]
 
-    def change_color_by_light_ids(
-        self, light_ids: list[int], color: dict[str, int], transition_speed: int | None = None
-    ) -> None:
-        async def run_tasks():
-            tasks = [self._change_color_async(ip, color) for ip in light_ids]
-            await asyncio.gather(*tasks)
+    def _get_color_from_state(self, state: dict[str, Any]) -> LightColor:
+        if not state.get("state"):
+            return LightColor(0, 0, 0, brightness=0)
+        brightness = state.get("dimming", 100)
+        if "r" in state:
+            return LightColor(state["r"], state["g"], state["b"], brightness)
+        # A white, or a scene whose colours can't be read: assume a warm white
+        return LightColor.from_kelvin(state.get("temp") or WARM_WHITE_KELVIN, brightness)
 
-        self._run_async_threadsafe(run_tasks())
-
-    async def _change_color_async(self, light_id: int, color: dict[str, int], transition_speed: int | None = None):
-        """Lil' hacky, but works for now. Will be refactored when HSV and RGB have proper data classes."""
-        if "hue" in color.keys() and color["hue"] is not None:
-            pilot_builder = PilotBuilder(
-                hucolor=(color["hue"], color["sat"]), brightness=color["bri"], speed=transition_speed
+    def set_light_colors(self, colors: dict[int, LightColor], transition_speed: int | None = None) -> None:
+        async def set_colors():
+            await asyncio.gather(
+                *(
+                    self._set_color_async(self.id_to_light_mapping[light_id], color)
+                    for light_id, color in colors.items()
+                    if light_id in self.id_to_light_mapping
+                )
             )
-        elif "r" in color.keys() and color["r"] is not None:
-            pilot_builder = PilotBuilder(
-                rgb=(color["r"], color["g"], color["b"]), brightness=color["bri"], speed=transition_speed
-            )
-        elif "bri" in color.keys() and color["bri"] is not None:
-            pilot_builder = PilotBuilder(brightness=color["bri"], speed=transition_speed)
-        else:
-            raise ValueError("A HSV dict OR RGB dict OR brightness value must be provided")
 
-        light = self.id_to_light_mapping[light_id]
+        self._run_async_threadsafe(set_colors())
+
+    @staticmethod
+    async def _set_color_async(light: wizlight, color: LightColor) -> None:
         try:
-            await light.turn_on(pilot_builder)
+            if color.is_off:
+                await light.turn_off()
+            else:
+                # WiZ brightness is 0-255; the bulbs don't go below 10% anyway
+                await light.turn_on(PilotBuilder(rgb=color.rgb, brightness=round(color.brightness / 100 * 255)))
         except WizLightError as exc:
             logger.error("Failed to change color for WiZ light at %s: %s", light.ip, _describe_error(exc))

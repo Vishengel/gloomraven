@@ -1,8 +1,10 @@
+import colorsys
 import logging
 from typing import Any
 
 from phue import Bridge, PhueException
 
+from gloomraven.smartlight_control.light_color import WARM_WHITE_KELVIN, LightColor
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     AvailableLight,
     SmartlightClient,
@@ -11,17 +13,38 @@ from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
 logger = logging.getLogger(__name__)
 
 HUE_MAX = 65535  # The bridge's hue range is 0-65535, where 65535 is red again
+SAT_MAX = 254
+BRI_MAX = 254
 
 # The state fields that set the light's colour, for each colour mode the bridge reports
 COLOR_MODE_FIELDS = {"hs": ("hue", "sat"), "ct": ("ct",), "xy": ("xy",)}
 
 
-def _get_hue_params_for_color(color: dict[str, int]) -> dict[str, Any]:
-    """Convert a color from the element color map (hue in degrees, 0-360) to the bridge's hue range (0-65535)."""
-    params: dict[str, Any] = {"on": True} | color  # A light has to be on to change its color
-    if "hue" in color:
-        params["hue"] = round(color["hue"] / 360 * HUE_MAX) % (HUE_MAX + 1)
-    return params
+def _get_hue_params_for_color(color: LightColor) -> dict[str, Any]:
+    if color.is_off:
+        return {"on": False}
+    hue, saturation, _ = colorsys.rgb_to_hsv(*(channel / 255 for channel in color.rgb))
+    return {
+        "on": True,  # A light has to be on to change its color
+        "hue": round(hue * HUE_MAX),
+        "sat": round(saturation * SAT_MAX),
+        "bri": max(1, round(color.brightness / 100 * BRI_MAX)),
+    }
+
+
+def _get_rgb_for_xy(x: float, y: float) -> tuple[float, float, float]:
+    """Convert CIE xy at full luminance to sRGB (0-1), as Philips documents for its bridge."""
+    big_y = 1.0
+    big_x = big_y / y * x if y else 0.0
+    big_z = big_y / y * (1 - x - y) if y else 0.0
+    linear = (
+        big_x * 1.656492 - big_y * 0.354851 - big_z * 0.255038,
+        -big_x * 0.707196 + big_y * 1.655397 + big_z * 0.036152,
+        big_x * 0.051713 - big_y * 0.121364 + big_z * 1.011530,
+    )
+    gamma = [12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055 for c in (max(c, 0) for c in linear)]
+    peak = max(*gamma, 1e-6)
+    return gamma[0] / peak, gamma[1] / peak, gamma[2] / peak
 
 
 def _get_state_params_to_restore(state: dict[str, Any]) -> dict[str, Any]:
@@ -101,14 +124,25 @@ class PhilipsHueClient(SmartlightClient):
             for name, light in self.bridge.get_light_objects("name").items()
         ]
 
-    def change_color_by_light_ids(
-        self, light_ids: list[int], color: dict[str, int], transition_speed: int | None = None
-    ) -> None:
-        self.bridge.set_light(light_ids, _get_hue_params_for_color(color))
+    def _get_color_from_state(self, state: dict[str, Any]) -> LightColor:
+        if not state.get("on"):
+            return LightColor(0, 0, 0, brightness=0)
+        brightness = round(state.get("bri", BRI_MAX) / BRI_MAX * 100)
+        color_mode = state.get("colormode")
+        if color_mode == "hs":
+            rgb = colorsys.hsv_to_rgb(state["hue"] / HUE_MAX, state["sat"] / SAT_MAX, 1)
+        elif color_mode == "xy":
+            rgb = _get_rgb_for_xy(*state["xy"])
+        elif color_mode == "ct":
+            return LightColor.from_kelvin(round(1_000_000 / state["ct"]), brightness)  # ct is in mireds
+        else:
+            return LightColor.from_kelvin(WARM_WHITE_KELVIN, brightness)
+        red, green, blue = (round(channel * 255) for channel in rgb)
+        return LightColor(red, green, blue, brightness)
 
-    def change_color_by_light_name(self, light_name: str, color: dict[str, int]) -> None:
-        try:
-            light = self.bridge.get_light_objects("name")[light_name]
-            self.bridge.set_light(light.light_id, _get_hue_params_for_color(color))
-        except KeyError as exc:
-            logger.error("Light '%s' not found on the Philips Hue bridge", exc)
+    def set_light_colors(self, colors: dict[int, LightColor], transition_speed: int | None = None) -> None:
+        for light_id, color in colors.items():
+            try:
+                self.bridge.set_light(light_id, _get_hue_params_for_color(color))
+            except (PhueException, OSError) as exc:
+                logger.error("Failed to change the color of Hue light %s: %s", light_id, exc)

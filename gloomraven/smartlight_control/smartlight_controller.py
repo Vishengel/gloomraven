@@ -1,4 +1,6 @@
 import logging
+import math
+import time
 from collections.abc import Callable
 from threading import Event, Lock, Thread
 from types import TracebackType
@@ -7,20 +9,29 @@ from typing import Self
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.game_state import GameState
 from gloomraven.settings import Settings
-from gloomraven.smartlight_control.smartlight_clients.config import (
-    CONFIG,
-    ELEMENT_COLOR_MAP,
+from gloomraven.smartlight_control.light_color import LightColor
+from gloomraven.smartlight_control.light_modes import (
+    LightFrame,
+    animate_elements,
+    build_flare_frame,
+    build_light_frame,
+    is_animated,
 )
+from gloomraven.smartlight_control.smartlight_clients.config import CONFIG
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     SmartlightClient,
 )
 
 logger = logging.getLogger(__name__)
 
+DEMO_DURATION = 120.0  # Seconds a demo runs before the lights go back to the game
+FLARE_DURATION = 1.5  # Seconds
+ANIMATION_INTERVAL = 0.5  # Seconds between two steps of the living elements; the bulbs can't keep up with much less
+
 
 class SmartlightController:
     """
-    Show the active elements on the smartlights, cycling through them when more than one is active.
+    Show the active elements on the smartlights, in the light mode from the settings.
 
     Use it as a context manager: the lights' state is saved on entry and restored on exit, also when the program
     exits through an exception or Ctrl+C.
@@ -29,16 +40,20 @@ class SmartlightController:
     def __init__(self, smartlight_client: SmartlightClient):
         self.smartlight_client = smartlight_client
         self.light_ids = self.smartlight_client.get_all_light_ids()
-        self.current_active_elements: dict[Element, ElementLevel] = {}
-
-        # Replaced as a whole on every change, so the update thread never sees a half-built list
-        self.active_colors: list[tuple[Element, dict[str, int]]] = []
-        self.color_index = 0  # Position of the next color to show
-        self.shown_element: Element | None = None
         self.transition_speed = CONFIG.light_transition_speed
-        self.element_cycle_interval = Settings().element_cycle_interval  # Seconds
+        self.settings = Settings()
 
-        self._force_transition_event = Event()
+        # Each is replaced as a whole on every change, so the update thread never sees a half-built dict
+        self.game_elements: dict[Element, ElementLevel] = {}
+        # Elements set from the web UI to try the settings out. Shown instead of the game's while not None
+        self.demo_elements: dict[Element, ElementLevel] | None = None
+        self._demo_ends_at = 0.0  # time.monotonic()
+
+        self._cycle_index = 0  # How many turns the elements have taken
+        self._next_turn_at = 0.0  # time.monotonic()
+        self._shown_colors: dict[int, LightColor] | None = None  # None while the lights show their own state
+
+        self._wake_event = Event()
         # Held while talking to the lights, so a change of lights from the web UI never interleaves with a color change
         self._lights_lock = Lock()
         self._stop_event = Event()
@@ -57,11 +72,44 @@ class SmartlightController:
     ) -> None:
         self.stop()
 
+    @property
+    def active_elements(self) -> dict[Element, ElementLevel]:
+        demo_elements = self.demo_elements
+        return self.game_elements if demo_elements is None else demo_elements
+
+    @property
+    def demo_seconds_left(self) -> int | None:
+        if self.demo_elements is None:
+            return None
+        return max(0, math.ceil(self._demo_ends_at - time.monotonic()))
+
     def update(self, game_state: GameState):
-        self._process_element_state(game_state.element_state)
+        game_elements = {
+            element: element_level
+            for element, element_level in game_state.element_state.items()
+            if element_level != ElementLevel.INERT
+        }
+        if game_elements != self.game_elements:
+            logger.debug("Change in elements detected. Currently active elements: %s", game_elements)
+            self.game_elements = game_elements
+            self._wake_event.set()
 
     def apply_settings(self, settings: Settings) -> None:
-        self.element_cycle_interval = settings.element_cycle_interval
+        self.settings = settings
+        self._wake_event.set()  # Show the new colours or mode right away
+
+    def start_demo(self, elements: dict[Element, ElementLevel]) -> None:
+        """Show these elements instead of the game's for a while, also when they're all inert."""
+        self.demo_elements = {element: level for element, level in elements.items() if level != ElementLevel.INERT}
+        self._demo_ends_at = time.monotonic() + DEMO_DURATION
+        logger.info("Demo of elements %s", self.demo_elements)
+        self._wake_event.set()
+
+    def stop_demo(self) -> None:
+        if self.demo_elements is not None:
+            logger.info("Demo stopped")
+        self.demo_elements = None
+        self._wake_event.set()
 
     def select_lights(self, light_keys: list[str]) -> None:
         """Control other lights from now on. The lights that are dropped get their own state back."""
@@ -70,6 +118,9 @@ class SmartlightController:
     def pulse_lights(self, light_keys: list[str]) -> None:
         with self._lights_lock:
             self.smartlight_client.pulse_lights(light_keys)
+        if self._shown_colors is not None:
+            self._shown_colors = {}  # A pulse can hit controlled lights too, so send their colours again
+        self._wake_event.set()
 
     def rediscover_lights(self) -> None:
         self._reconfigure_lights(self.smartlight_client.rediscover_lights)
@@ -77,77 +128,101 @@ class SmartlightController:
     def _reconfigure_lights(self, reconfigure: Callable[[], None]) -> None:
         with self._lights_lock:
             self.smartlight_client.restore_states(transition_speed=self.transition_speed)
+            self._shown_colors = None
             reconfigure()
             self.light_ids = self.smartlight_client.get_all_light_ids()
             self.smartlight_client.save_states()
-            if self.active_colors:
-                self._show_next_color(self.active_colors)
         logger.info("Now controlling %s lights", len(self.light_ids))
+        self._wake_event.set()
 
-    def _process_element_state(self, element_state: dict[Element, ElementLevel]):
-        new_active_elements = {
-            element: element_level
-            for element, element_level in element_state.items()
-            if element_level != ElementLevel.INERT
-        }
-        if new_active_elements == self.current_active_elements:
-            return
-
-        logger.debug("Change in elements detected. Currently active elements: %s", new_active_elements)
-        added_elements = new_active_elements.keys() - self.current_active_elements.keys()
-        shown_element_removed = self.shown_element is not None and self.shown_element not in new_active_elements
-
-        self.current_active_elements = new_active_elements
-        self.active_colors = self._get_colors_for_elements(new_active_elements)
-        self.color_index = 0
-
-        if added_elements or shown_element_removed:
-            self._force_transition_event.set()
-
-    @staticmethod
-    def _get_colors_for_elements(
-        active_elements: dict[Element, ElementLevel],
-    ) -> list[tuple[Element, dict[str, int]]]:
+    def _get_element_colors(self, active_elements: dict[Element, ElementLevel]) -> list[tuple[Element, LightColor]]:
         colors = []
-        for element, element_level in active_elements.items():
-            if element not in ELEMENT_COLOR_MAP:
-                logger.error("No mapping to a HSV color is present in the element color map for element %s", element)
-                continue
-            hsv_for_element = ELEMENT_COLOR_MAP[element].copy()  # Make a copy to avoid modifying original
-            if element_level == ElementLevel.HALF:
-                hsv_for_element["bri"] = hsv_for_element["bri"] // 2
-            colors.append((element, hsv_for_element))
+        for element in sorted(active_elements, key=lambda element: element.value):
+            color = self.settings.element_colors.get_light_color(element)
+            if active_elements[element] == ElementLevel.HALF:
+                color = color.with_brightness(max(1, color.brightness * self.settings.waning_brightness // 100))
+            colors.append((element, color))
         return colors
 
     def _light_update_loop(self):
-        shown_colors = self.active_colors
+        shown_elements: dict[Element, ElementLevel] = {}
 
         while not self._stop_event.is_set():
-            active_colors = self.active_colors
-            # Only send something when there is a cycle to show, or the set of colors has changed
-            if len(active_colors) > 1 or active_colors != shown_colors:
-                with self._lights_lock:
-                    self._show_next_color(active_colors)
-                shown_colors = active_colors
+            if self.demo_elements is not None and time.monotonic() >= self._demo_ends_at:
+                self.stop_demo()
 
-            self._force_transition_event.wait(timeout=self.element_cycle_interval)
-            self._force_transition_event.clear()
+            active_elements = self.active_elements
+            element_colors = self._get_element_colors(active_elements)
+            now = time.monotonic()
+            if active_elements != shown_elements:
+                self._start_turns_with_new_element(element_colors, shown_elements)
+                infused = [
+                    color
+                    for element, color in element_colors
+                    if active_elements[element] == ElementLevel.FULL
+                    and shown_elements.get(element) != ElementLevel.FULL
+                ]
+                if infused and self.settings.infusion_flare:
+                    self._show_colors(build_flare_frame(self.light_ids, infused[0]))
+                    self._stop_event.wait(FLARE_DURATION)
+                shown_elements = active_elements
+            elif now >= self._next_turn_at:
+                self._cycle_index += 1
+                self._next_turn_at = now + self.settings.element_cycle_interval
 
-    def _show_next_color(self, active_colors: list[tuple[Element, dict[str, int]]]):
-        if not active_colors:
-            self.shown_element = None
-            self.smartlight_client.restore_states(transition_speed=self.transition_speed)
-            return
+            frame = self._build_frame(element_colors)
+            animate = self.settings.living_elements and is_animated(frame)
+            if animate:
+                frame = animate_elements(frame, now)
+            self._show_colors({light_id: color for light_id, (_, color) in frame.items()})
 
-        element, color = active_colors[self.color_index % len(active_colors)]
-        self.color_index = (self.color_index + 1) % len(active_colors)
-        self.shown_element = element
-        logger.debug("Changing color to %s for element %s", color, element)
-        self.smartlight_client.change_color_by_light_ids(self.light_ids, color, self.transition_speed)
+            timeout = self._next_turn_at - time.monotonic()
+            if animate:
+                timeout = min(timeout, ANIMATION_INTERVAL)
+            if self.demo_elements is not None:
+                timeout = min(timeout, self._demo_ends_at - time.monotonic())
+            self._wake_event.wait(timeout=max(timeout, 0.05))
+            self._wake_event.clear()
+
+    def _start_turns_with_new_element(
+        self,
+        element_colors: list[tuple[Element, LightColor]],
+        shown_elements: dict[Element, ElementLevel],
+    ) -> None:
+        """Let a newly active element take the first turn, so it shows right away."""
+        new_positions = [i for i, (element, _) in enumerate(element_colors) if element not in shown_elements]
+        self._cycle_index = new_positions[0] if new_positions else 0
+        self._next_turn_at = time.monotonic() + self.settings.element_cycle_interval
+
+    def _build_frame(self, element_colors: list[tuple[Element, LightColor]]) -> LightFrame:
+        return build_light_frame(
+            mode=self.settings.light_mode,
+            light_ids=self.light_ids,
+            element_colors=element_colors,
+            cycle_index=self._cycle_index,
+            base_colors=self.smartlight_client.get_saved_colors(),
+            tint_strength=self.settings.tint_strength / 100,
+        )
+
+    def _show_colors(self, colors: dict[int, LightColor]) -> None:
+        """Send the colours, or give the lights their own state back when there are none. Skips what's shown."""
+        with self._lights_lock:
+            if not colors:
+                if self._shown_colors is not None:
+                    self.smartlight_client.restore_states(transition_speed=self.transition_speed)
+                    self._shown_colors = None
+                return
+            shown_colors = self._shown_colors or {}
+            changed = {light_id: color for light_id, color in colors.items() if shown_colors.get(light_id) != color}
+            if not changed:
+                return
+            logger.debug("Changing the color of %s lights: %s", len(changed), changed)
+            self.smartlight_client.set_light_colors(changed, self.transition_speed)
+            self._shown_colors = colors
 
     def stop(self):
         self._stop_event.set()
-        self._force_transition_event.set()  # Wake the update thread so it stops right away
+        self._wake_event.set()  # Wake the update thread so it stops right away
         if self._thread.is_alive():
             self._thread.join()
         with self._lights_lock:
