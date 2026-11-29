@@ -33,6 +33,12 @@ def _normalise_mac(mac: str) -> str:
     return mac.lower().replace(":", "").replace("-", "")
 
 
+def _describe_error(exc: Exception) -> str:
+    """Name the type and original cause too, as pywizlight sometimes raises errors with an empty message."""
+    cause = exc.__cause__
+    return f"{exc!r} caused by {cause!r}" if cause else repr(exc)
+
+
 def _get_pilot_params_to_restore(pilot: dict[str, Any]) -> dict[str, Any]:
     if not pilot.get("state"):
         return {"state": False}
@@ -99,7 +105,7 @@ class PhilipsWizClient(SmartlightClient):
         try:
             config = (await light.getBulbConfig())["result"]
         except (WizLightError, KeyError) as exc:
-            logger.warning("Could not read the room of WiZ light at %s: %s", light.ip, exc)
+            logger.warning("Could not read the room of WiZ light at %s: %s", light.ip, _describe_error(exc))
             return None, None
         room = str(config["roomId"]) if config.get("roomId") else None
         # groupId is numbered per room, and 0 means the bulb is in no group
@@ -124,7 +130,7 @@ class PhilipsWizClient(SmartlightClient):
                 await light.send({"method": "setPilot", "params": PULSE_DIM_PILOT})
                 await asyncio.sleep(PULSE_STEP_DURATION)
         except WizLightError as exc:
-            logger.error("Failed to pulse WiZ light at %s: %s", light.ip, exc)
+            logger.error("Failed to pulse WiZ light at %s: %s", light.ip, _describe_error(exc))
         if state is not None:
             await self._set_light_state_async(light, state)
 
@@ -147,7 +153,9 @@ class PhilipsWizClient(SmartlightClient):
             # Newer pywizlight versions return one state per bulb head; regular bulbs only have one
             states = await light.updateState()
         except WizLightError as exc:
-            logger.warning("Could not read the state of WiZ light at %s, it won't be restored: %s", light.ip, exc)
+            logger.warning(
+                "Could not read the state of WiZ light at %s, it won't be restored: %s", light.ip, _describe_error(exc)
+            )
             return None
         if not states or states[0] is None:
             logger.warning("WiZ light at %s returned no state, it won't be restored", light.ip)
@@ -170,7 +178,7 @@ class PhilipsWizClient(SmartlightClient):
         try:
             await light.send({"method": "setPilot", "params": _get_pilot_params_to_restore(pilot)})
         except WizLightError as exc:
-            logger.error("Failed to restore the state of WiZ light at %s: %s", light.ip, exc)
+            logger.error("Failed to restore the state of WiZ light at %s: %s", light.ip, _describe_error(exc))
 
     def _select_configured_lights(self, lights: list[wizlight]) -> list[wizlight]:
         if not self.light_macs:
@@ -228,4 +236,4 @@ class PhilipsWizClient(SmartlightClient):
         try:
             await light.turn_on(pilot_builder)
         except WizLightError as exc:
-            logger.error("Failed to change color for WiZ light at %s: %s", light.ip, exc)
+            logger.error("Failed to change color for WiZ light at %s: %s", light.ip, _describe_error(exc))
