@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from gloomraven.data_model.element_state import ElementLevel
+from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.settings import Settings, SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
@@ -29,6 +29,8 @@ class Status(BaseModel):
     round: int | None
     active_elements: dict[str, str]  # Element name to level name, e.g. {"FIRE": "HALF"}
     n_controlled_lights: int
+    demo_elements: dict[str, str] | None  # Like active_elements, while a demo runs
+    demo_seconds_left: int | None
 
 
 class Lights(BaseModel):
@@ -51,6 +53,10 @@ class PulseRequest(BaseModel):
     light_keys: list[str] = Field(min_length=1)
 
 
+class DemoRequest(BaseModel):
+    elements: dict[str, str]  # Element name to level name, like Status.active_elements
+
+
 class NamesRequest(BaseModel):
     names: dict[str, str]
 
@@ -69,7 +75,20 @@ def _get_status(manager: GloomravenManager) -> Status:
             if level != ElementLevel.INERT
         },
         n_controlled_lights=len(controller.light_ids) if controller else 0,
+        demo_elements=(
+            {element.name: level.name for element, level in controller.demo_elements.items()}
+            if controller and controller.demo_elements is not None
+            else None
+        ),
+        demo_seconds_left=controller.demo_seconds_left if controller else None,
     )
+
+
+def _parse_elements(elements: dict[str, str]) -> dict[Element, ElementLevel]:
+    try:
+        return {Element[element]: ElementLevel[level] for element, level in elements.items()}
+    except KeyError as exc:
+        raise HTTPException(status_code=422, detail=f"Unknown element or level: {exc}") from exc
 
 
 def _get_controller(manager: GloomravenManager) -> SmartlightController:
@@ -134,6 +153,16 @@ def create_app(
         if manager.smartlight_controller:
             manager.smartlight_controller.apply_settings(settings)
         return get_settings()
+
+    @app.put("/api/demo")
+    def start_demo(request: DemoRequest) -> Status:
+        _get_controller(manager).start_demo(_parse_elements(request.elements))
+        return _get_status(manager)
+
+    @app.delete("/api/demo")
+    def stop_demo() -> Status:
+        _get_controller(manager).stop_demo()
+        return _get_status(manager)
 
     @app.post("/api/lights/rediscover")
     def rediscover_lights() -> Lights:

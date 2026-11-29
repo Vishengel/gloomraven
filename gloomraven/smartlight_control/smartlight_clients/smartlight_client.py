@@ -3,6 +3,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
+from gloomraven.smartlight_control.light_color import LightColor
+
 logger = logging.getLogger(__name__)
 
 
@@ -35,6 +37,20 @@ class SmartlightClient(ABC):
             return
         logger.info("Restoring the state of %s lights", len(self._saved_states))
         self._set_light_states(self._saved_states, transition_speed)
+
+    def get_saved_colors(self) -> dict[int, LightColor]:
+        """Return the colour each light had before the game, e.g. to tint it instead of replacing its colour."""
+        return {light_id: self._get_color_from_state(state) for light_id, state in self._saved_states.items()}
+
+    def change_color_by_light_ids(
+        self, light_ids: list[int], color: LightColor, transition_speed: int | None = None
+    ) -> None:
+        self.set_light_colors(dict.fromkeys(light_ids, color), transition_speed)
+
+    @abstractmethod
+    def _get_color_from_state(self, state: Any) -> LightColor:
+        """Approximate the colour a brand-specific light state (see `_get_light_states`) shows."""
+        ...
 
     @abstractmethod
     def _get_light_states(self, light_ids: list[int]) -> dict[int, Any]:
@@ -70,6 +86,6 @@ class SmartlightClient(ABC):
         ...
 
     @abstractmethod
-    def change_color_by_light_ids(
-        self, light_ids: list[int], color: dict[str, int], transition_speed: int | None = None
-    ) -> None: ...
+    def set_light_colors(self, colors: dict[int, LightColor], transition_speed: int | None = None) -> None:
+        """Give each light its own colour, all at once. A colour that is off switches the light off."""
+        ...
