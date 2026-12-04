@@ -215,6 +215,7 @@
       <h2>Phase</h2>
       <div id="phases"></div>
       <div id="phase-message" class="muted detail" role="status"></div>
+      <div id="music-status" class="muted detail" hidden></div>
     </section>
     <section>
       <h2>Active elements</h2>
@@ -326,6 +327,8 @@
       : `The ${status.n_controlled_lights} lights follow the elements during combat`;
     renderDemo(status);
     renderPhases(status.game_phase);
+    byId("music-status").hidden = status.music_status === null;
+    byId("music-status").textContent = status.music_status ?? "";
   }
 
   // Game phases: the list comes from the server, so it is defined in one place

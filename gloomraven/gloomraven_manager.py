@@ -78,12 +78,11 @@ class GloomravenManager:
         self._game_phase_listeners.append(listener)
 
     def set_game_phase(self, game_phase: GamePhase) -> None:
-        if game_phase == self.game_phase:
-            return
+        """Tell the listeners, also when the phase stays the same: picking it again e.g. restarts the music."""
         self.game_phase = game_phase
         logger.info("Game phase is now %s", game_phase)
         for listener in self._game_phase_listeners:
-            listener.on_game_phase_changed(game_phase)
+            listener.on_game_phase_set(game_phase)
 
     def update(self, game_state: GameState):
         self.last_game_state = game_state
