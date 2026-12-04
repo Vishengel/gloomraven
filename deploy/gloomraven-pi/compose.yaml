@@ -6,6 +6,9 @@ services:
     # WiZ discovery broadcasts on the LAN, which a bridge network can't reach.
     # It also puts the X-Haven server, published on the Pi's port 4567, on 127.0.0.1
     network_mode: host  # The web UI is on port 4568
+    environment:
+      # Amsterdam time for the log timestamps, as a POSIX rule because the slim image has no time zone files
+      TZ: CET-1CEST,M3.5.0,M10.5.0/3
     env_file:
       - path: .env
         required: false
