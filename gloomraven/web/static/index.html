@@ -147,6 +147,12 @@
     #save-bar-text { flex: 1; color: var(--bronze); font-weight: 600; }
     #save-bar button { flex: none; padding: 8px 16px; }
 
+    /* Game phases: a button per phase, the current one lit */
+    #phases { display: flex; flex-wrap: wrap; gap: 8px; }
+    #phases button { flex: 1 1 40%; }
+    #phases button[aria-pressed=false] { border-color: var(--card-edge); color: var(--text); background: #241f27; }
+    #phase-message { margin-top: 6px; min-height: 1.2em; }
+
     /* The table view is glanced at during play, so the elements are big */
     #view-table .element { padding: 10px 18px; font-size: 1.2rem; }
     #view-table #elements { gap: 12px; min-height: 3rem; align-items: center; }
@@ -204,6 +210,11 @@
       <h2>The table</h2>
       <div id="connection" class="status-line muted"><span class="dot"></span><span>Loading…</span></div>
       <div id="scenario" class="status-line muted">–</div>
+    </section>
+    <section>
+      <h2>Phase</h2>
+      <div id="phases"></div>
+      <div id="phase-message" class="muted detail" role="status"></div>
     </section>
     <section>
       <h2>Active elements</h2>
@@ -306,6 +317,42 @@
 
     byId("lights").textContent = `${status.n_controlled_lights} lights follow the elements`;
     renderDemo(status);
+    renderPhases(status.game_phase);
+  }
+
+  // Game phases: the list comes from the server, so it is defined in one place
+
+  let phases = [];
+
+  function renderPhases(currentPhase) {
+    byId("phases").replaceChildren(...phases.map(({ phase, title }) => {
+      const button = element("button", { textContent: title });
+      button.setAttribute("aria-pressed", phase === currentPhase);
+      button.addEventListener("click", () => setPhase(phase));
+      return button;
+    }));
+  }
+
+  async function setPhase(phase) {
+    try {
+      const response = await fetch("/api/phase", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phase }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
+      byId("phase-message").textContent = "";
+      render(result);
+    } catch (error) {
+      byId("phase-message").textContent = `Failed: ${error.message}`;
+    }
+  }
+
+  async function loadPhases() {
+    const response = await fetch("/api/phases");
+    phases = await response.json();
+    await refresh();
   }
 
   async function refresh() {
@@ -695,7 +742,7 @@
   });
   showView();
 
-  refresh();
+  loadPhases();
   setInterval(refresh, 2000);
   callSettingsApi("GET");
   callLightsApi("GET", "/api/lights");

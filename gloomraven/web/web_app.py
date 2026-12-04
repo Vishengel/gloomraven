@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from gloomraven.data_model.element_state import Element, ElementLevel
+from gloomraven.game_phase import GAME_PHASE_TITLES, GamePhase
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_reader import read_log_records
 from gloomraven.settings import Settings, SettingsStore
@@ -30,6 +31,7 @@ class Status(BaseModel):
     connected_to_x_haven: bool
     scenario: str | None
     round: int | None
+    game_phase: GamePhase | None
     active_elements: dict[str, str]  # Element name to level name, e.g. {"FIRE": "HALF"}
     n_controlled_lights: int
     demo_elements: dict[str, str] | None  # Like active_elements, while a demo runs
@@ -42,6 +44,15 @@ class LogLevel(StrEnum):
     WARNING = "WARNING"
     ERROR = "ERROR"
     CRITICAL = "CRITICAL"
+
+
+class GamePhaseOption(BaseModel):
+    phase: GamePhase
+    title: str
+
+
+class GamePhaseRequest(BaseModel):
+    phase: GamePhase
 
 
 class Lights(BaseModel):
@@ -80,6 +91,7 @@ def _get_status(manager: GloomravenManager) -> Status:
         connected_to_x_haven=manager.connected_to_x_haven,
         scenario=game_state.scenario if game_state else None,
         round=game_state.round if game_state else None,
+        game_phase=manager.game_phase,
         active_elements={
             element.name: level.name
             for element, level in (game_state.element_state.items() if game_state else [])
@@ -129,6 +141,15 @@ def create_app(
 
     @app.get("/api/status")
     def get_status() -> Status:
+        return _get_status(manager)
+
+    @app.get("/api/phases")
+    def get_game_phases() -> list[GamePhaseOption]:
+        return [GamePhaseOption(phase=phase, title=GAME_PHASE_TITLES[phase]) for phase in GamePhase]
+
+    @app.put("/api/phase")
+    def set_game_phase(request: GamePhaseRequest) -> Status:
+        manager.set_game_phase(request.phase)
         return _get_status(manager)
 
     @app.get("/api/lights")
