@@ -14,12 +14,8 @@ from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.game_phase import GAME_PHASE_TITLES, GamePhase
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_reader import read_log_records
-from gloomraven.music.spotify_client import (
-    SpotifyClient,
-    SpotifyError,
-    SpotifyNotAuthorizedError,
-    SpotifyPlaylist,
-)
+from gloomraven.music.music_player import MusicPlayer
+from gloomraven.music.spotify_client import SpotifyError, SpotifyNotAuthorizedError, SpotifyPlaylist
 from gloomraven.settings import Settings, SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import AvailableLight
@@ -43,6 +39,7 @@ class Status(BaseModel):
     lights_follow_elements: bool  # False in phases without elements, see ELEMENT_PHASES
     demo_elements: dict[str, str] | None  # Like active_elements, while a demo runs
     demo_seconds_left: int | None
+    music_status: str | None  # None while Spotify isn't set up or no phase was picked
 
 
 class LogLevel(StrEnum):
@@ -90,7 +87,7 @@ class NamesRequest(BaseModel):
     names: dict[str, str]
 
 
-def _get_status(manager: GloomravenManager) -> Status:
+def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) -> Status:
     game_state = manager.last_game_state
     controller = manager.smartlight_controller
     return Status(
@@ -112,6 +109,7 @@ def _get_status(manager: GloomravenManager) -> Status:
             else None
         ),
         demo_seconds_left=controller.demo_seconds_left if controller else None,
+        music_status=music_player.status if music_player else None,
     )
 
 
@@ -122,12 +120,12 @@ def _parse_elements(elements: dict[str, str]) -> dict[Element, ElementLevel]:
         raise HTTPException(status_code=422, detail=f"Unknown element or level: {exc}") from exc
 
 
-def _get_spotify_client(spotify_client: SpotifyClient | None) -> SpotifyClient:
-    if spotify_client is None:
+def _get_music_player(music_player: MusicPlayer | None) -> MusicPlayer:
+    if music_player is None:
         raise HTTPException(
             status_code=409, detail="Spotify is not set up. Set SPOTIPY_CLIENT_ID and SPOTIPY_CLIENT_SECRET in .env"
         )
-    return spotify_client
+    return music_player
 
 
 def _get_controller(manager: GloomravenManager) -> SmartlightController:
@@ -141,7 +139,7 @@ def create_app(
     brand: SupportedBrands,
     light_selection_store: LightSelectionStore,
     settings_store: SettingsStore,
-    spotify_client: SpotifyClient | None,
+    music_player: MusicPlayer | None,
 ) -> FastAPI:
     app = FastAPI(title="Gloomraven")
 
@@ -158,7 +156,7 @@ def create_app(
 
     @app.get("/api/status")
     def get_status() -> Status:
-        return _get_status(manager)
+        return _get_status(manager, music_player)
 
     @app.get("/api/phases")
     def get_game_phases() -> list[GamePhaseOption]:
@@ -167,12 +165,12 @@ def create_app(
     @app.put("/api/phase")
     def set_game_phase(request: GamePhaseRequest) -> Status:
         manager.set_game_phase(request.phase)
-        return _get_status(manager)
+        return _get_status(manager, music_player)
 
     @app.get("/api/music/playlists")
     def get_playlists() -> list[SpotifyPlaylist]:
         try:
-            return _get_spotify_client(spotify_client).fetch_my_playlists()
+            return _get_music_player(music_player).spotify_client.fetch_my_playlists()
         except SpotifyNotAuthorizedError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except SpotifyError as exc:
@@ -210,17 +208,19 @@ def create_app(
         settings_store.save(settings)
         if manager.smartlight_controller:
             manager.smartlight_controller.apply_settings(settings)
+        if music_player:
+            music_player.apply_settings(settings.music)
         return get_settings()
 
     @app.put("/api/demo")
     def start_demo(request: DemoRequest) -> Status:
         _get_controller(manager).start_demo(_parse_elements(request.elements))
-        return _get_status(manager)
+        return _get_status(manager, music_player)
 
     @app.delete("/api/demo")
     def stop_demo() -> Status:
         _get_controller(manager).stop_demo()
-        return _get_status(manager)
+        return _get_status(manager, music_player)
 
     @app.post("/api/lights/rediscover")
     def rediscover_lights() -> Lights:
@@ -248,12 +248,12 @@ def start_web_server(
     brand: SupportedBrands,
     light_selection_store: LightSelectionStore,
     settings_store: SettingsStore,
-    spotify_client: SpotifyClient | None,
+    music_player: MusicPlayer | None,
 ) -> None:
     """Serve the web UI from a background thread, so the main thread keeps handling Ctrl+C and SIGTERM."""
     # No access log: every open page polls the status every few seconds
     uvicorn_config = uvicorn.Config(
-        create_app(manager, brand, light_selection_store, settings_store, spotify_client),
+        create_app(manager, brand, light_selection_store, settings_store, music_player),
         host=CONFIG.web_host,
         port=CONFIG.web_port,
         access_log=False,

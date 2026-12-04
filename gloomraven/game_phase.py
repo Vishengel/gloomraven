@@ -28,9 +28,9 @@ GAME_PHASE_TITLES: dict[GamePhase, str] = {
 class GamePhaseListener(Protocol):
     """Something that reacts to the game phase, like the lights or the music."""
 
-    def on_game_phase_changed(self, game_phase: GamePhase) -> None:
+    def on_game_phase_set(self, game_phase: GamePhase) -> None:
         """
-        React to a new phase.
+        React to the phase picked in the web UI, which can be the one that was already set.
 
         This runs on the web UI's thread, so return quickly and leave slow work to your own thread. Handle your own
         errors: one listener failing must not keep the others from hearing about the change.

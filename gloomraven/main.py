@@ -7,6 +7,7 @@ from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHav
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_config import configure_logging
 from gloomraven.music.config import CONFIG as MUSIC_CONFIG
+from gloomraven.music.music_player import MusicPlayer
 from gloomraven.music.spotify_client import SpotifyClient
 from gloomraven.settings import SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
@@ -67,10 +68,14 @@ if __name__ == "__main__":
     x_haven_client = XHavenClient(args.gl_ip, args.gl_port)
     gloomraven_manager = GloomravenManager(x_haven_client, smartlight_client)
     settings_store = SettingsStore()
+    settings = settings_store.load()
     if gloomraven_manager.smartlight_controller:
-        gloomraven_manager.smartlight_controller.apply_settings(settings_store.load())
-    spotify_client = SpotifyClient() if MUSIC_CONFIG.spotify_configured else None
-    start_web_server(gloomraven_manager, args.sl_type, light_selection_store, settings_store, spotify_client)
+        gloomraven_manager.smartlight_controller.apply_settings(settings)
+    music_player = MusicPlayer(SpotifyClient()) if MUSIC_CONFIG.spotify_configured else None
+    if music_player:
+        music_player.apply_settings(settings.music)
+        gloomraven_manager.add_game_phase_listener(music_player)
+    start_web_server(gloomraven_manager, args.sl_type, light_selection_store, settings_store, music_player)
     signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
         gloomraven_manager.run()

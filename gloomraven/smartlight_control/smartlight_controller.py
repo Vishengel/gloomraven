@@ -110,7 +110,7 @@ class SmartlightController:
             self.game_elements = game_elements
             self._wake_event.set()
 
-    def on_game_phase_changed(self, game_phase: GamePhase) -> None:
+    def on_game_phase_set(self, game_phase: GamePhase) -> None:
         self.game_phase = game_phase
         self._wake_event.set()  # Show or clear the elements right away
 
