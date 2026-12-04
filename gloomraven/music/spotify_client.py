@@ -7,6 +7,7 @@ from requests import RequestException
 from spotipy import CacheFileHandler, Spotify, SpotifyException, SpotifyOAuth, SpotifyOauthError
 
 from gloomraven.music.config import CONFIG
+from gloomraven.music.playlist_tags import read_tags, write_tags
 
 logger = logging.getLogger(__name__)
 
@@ -29,17 +30,20 @@ class SpotifyPlaylist(BaseModel):
     description: str
     uri: str
     n_items: int
+    tags: list[str]  # From the description, see playlist_tags
 
     @classmethod
     def from_spotify_dict(cls, playlist: dict[str, Any]) -> "SpotifyPlaylist":
         # Spotify renamed "tracks" to "items" in February 2026; accept both
         items = playlist.get("items") or playlist.get("tracks") or {}
+        description = playlist.get("description") or ""
         return cls(
             id=playlist["id"],
             name=playlist["name"],
-            description=playlist.get("description") or "",
+            description=description,
             uri=playlist["uri"],
             n_items=items.get("total", 0),
+            tags=read_tags(description),
         )
 
 
@@ -88,6 +92,12 @@ class SpotifyClient:
         """Fetch the playlists in the user's library: their own and the ones they follow."""
         playlists = self._fetch_paginated_items(self._spotify.current_user_playlists, limit=self.GET_ITEM_LIMIT)
         return [SpotifyPlaylist.from_spotify_dict(playlist) for playlist in playlists if playlist]
+
+    def set_playlist_tags(self, playlist_id: str, tags: list[str]) -> SpotifyPlaylist:
+        """Write the tags to the playlist's description, keeping the rest of it. Only works on your own playlists."""
+        description = self._call(self._spotify.playlist, playlist_id, fields="description")["description"] or ""
+        self._call(self._spotify.playlist_change_details, playlist_id, description=write_tags(description, tags))
+        return SpotifyPlaylist.from_spotify_dict(self._call(self._spotify.playlist, playlist_id))
 
     def play_playlist(self, playlist_id: str) -> str:
         """

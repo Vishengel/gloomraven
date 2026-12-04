@@ -59,6 +59,10 @@ class GamePhaseRequest(BaseModel):
     phase: GamePhase
 
 
+class TagsRequest(BaseModel):
+    tags: list[str]
+
+
 class Lights(BaseModel):
     brand: SupportedBrands
     lights: list[AvailableLight]
@@ -171,6 +175,16 @@ def create_app(
     def get_playlists() -> list[SpotifyPlaylist]:
         try:
             return _get_music_player(music_player).spotify_client.fetch_my_playlists()
+        except SpotifyNotAuthorizedError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except SpotifyError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.put("/api/music/playlists/{playlist_id}/tags")
+    def set_playlist_tags(playlist_id: str, request: TagsRequest) -> SpotifyPlaylist:
+        tags = list(dict.fromkeys(tag.strip() for tag in request.tags if tag.strip()))  # Without blanks or doubles
+        try:
+            return _get_music_player(music_player).spotify_client.set_playlist_tags(playlist_id, tags)
         except SpotifyNotAuthorizedError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except SpotifyError as exc:

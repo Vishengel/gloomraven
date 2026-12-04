@@ -247,6 +247,18 @@
       <h2>Music</h2>
       <p class="muted detail">The Spotify playlist for each phase. A phase without one leaves the music alone.</p>
       <div id="phase-playlists"></div>
+      <div id="tag-editor" hidden>
+        <h3>Tags</h3>
+        <p class="muted detail">
+          Tags are saved at the end of the playlist's description on Spotify, like {tags: [Zelda]}. Separate them with
+          commas. Only works on your own playlists.
+        </p>
+        <div class="setting">
+          <select id="tag-playlist" aria-label="Playlist to tag"></select>
+          <input type="text" id="tag-input" placeholder="Zelda, Calm" aria-label="Tags">
+        </div>
+        <div class="buttons"><button id="save-tags">Save tags</button></div>
+      </div>
       <div id="music-message" class="muted detail" role="status"></div>
     </section>
     <section>
@@ -687,7 +699,9 @@
   let playlists = null;  // null until they're fetched from Spotify
 
   function renderPhasePlaylists() {
-    if (!settings || !playlists) return;
+    if (!playlists) return;
+    renderTagEditor();
+    if (!settings) return;
     const phasePlaylists = settings.values.music.phase_playlists;
     const sortedPlaylists = [...playlists].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     byId("phase-playlists").replaceChildren(...phases.map(({ phase, title }) => {
@@ -705,6 +719,50 @@
       return element("div", { className: "setting" }, [element("label", { htmlFor: select.id, textContent: title }), select]);
     }));
   }
+
+  // Tags: pick a playlist, edit its tags, save them to its description on Spotify
+
+  function renderTagEditor() {
+    byId("tag-editor").hidden = false;
+    const select = byId("tag-playlist");
+    const selectedId = select.value;
+    const sortedPlaylists = [...playlists].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    select.replaceChildren(...sortedPlaylists.map((playlist) => element("option", {
+      value: playlist.id,
+      textContent: playlist.tags.length ? `${playlist.name} (${playlist.tags.join(", ")})` : playlist.name,
+      selected: playlist.id === selectedId,
+    })));
+    showTags();
+  }
+
+  function showTags() {
+    const playlist = playlists.find((playlist) => playlist.id === byId("tag-playlist").value);
+    byId("tag-input").value = playlist ? playlist.tags.join(", ") : "";
+  }
+
+  byId("tag-playlist").addEventListener("change", showTags);
+  byId("save-tags").addEventListener("click", async () => {
+    const playlistId = byId("tag-playlist").value;
+    const tags = byId("tag-input").value.split(",").map((tag) => tag.trim()).filter(Boolean);
+    byId("save-tags").disabled = true;
+    byId("music-message").textContent = "Saving the tags…";
+    try {
+      const response = await fetch(`/api/music/playlists/${encodeURIComponent(playlistId)}/tags`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tags }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
+      playlists = playlists.map((playlist) => (playlist.id === result.id ? result : playlist));
+      renderPhasePlaylists();
+      byId("music-message").textContent = "Saved";
+    } catch (error) {
+      byId("music-message").textContent = `Failed: ${error.message}`;
+    } finally {
+      byId("save-tags").disabled = false;
+    }
+  });
 
   async function loadPlaylists() {
     byId("music-message").textContent = "Fetching your playlists…";
