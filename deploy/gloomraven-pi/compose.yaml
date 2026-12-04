@@ -1,11 +1,23 @@
 services:
+  x-haven-server:
+    # Official headless X-Haven Assistant server (linux/amd64 + linux/arm64).
+    # Pin the version to match the X-Haven app version the players use.
+    image: ghcr.io/tarmslitaren/x-haven-server:1.14.4
+    container_name: x-haven-server
+    ports:
+      - "4567:4567"
+    restart: unless-stopped
+
   gloomraven:
     # Built by .github/workflows/docker-image.yml on every push to master
     image: ghcr.io/vishengel/gloomraven:latest
     container_name: gloomraven
     # WiZ discovery broadcasts on the LAN, which a bridge network can't reach.
-    # It also puts the X-Haven server, published on the Pi's port 4567, on 127.0.0.1
+    # A host-network container can't look up other services by name, so it reaches
+    # the X-Haven server through the port published on the Pi, on 127.0.0.1
     network_mode: host  # The web UI is on port 4568
+    depends_on:
+      - x-haven-server
     environment:
       # Amsterdam time for the log timestamps, as a POSIX rule because the slim image has no time zone files
       TZ: CET-1CEST,M3.5.0,M10.5.0/3
