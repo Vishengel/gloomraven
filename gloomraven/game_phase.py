@@ -1,4 +1,5 @@
 from enum import StrEnum
+from typing import Protocol
 
 
 class GamePhase(StrEnum):
@@ -22,3 +23,15 @@ GAME_PHASE_TITLES: dict[GamePhase, str] = {
     GamePhase.SCENARIO_COMBAT: "Combat",
     GamePhase.WRAP_UP: "Wrap-up",
 }
+
+
+class GamePhaseListener(Protocol):
+    """Something that reacts to the game phase, like the lights or the music."""
+
+    def on_game_phase_changed(self, game_phase: GamePhase) -> None:
+        """
+        React to a new phase.
+
+        This runs on the web UI's thread, so return quickly and leave slow work to your own thread. Handle your own
+        errors: one listener failing must not keep the others from hearing about the change.
+        """

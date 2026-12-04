@@ -4,7 +4,7 @@ import time
 from contextlib import nullcontext
 
 from gloomraven.data_model.game_state import GameState
-from gloomraven.game_phase import GamePhase
+from gloomraven.game_phase import GamePhase, GamePhaseListener
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.log_config import start_update
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
@@ -31,6 +31,9 @@ class GloomravenManager:
         self.connected_to_x_haven = False
         self.last_game_state: GameState | None = None
         self.game_phase: GamePhase | None = None  # Set from the web UI; X-Haven doesn't know the phase
+        self._game_phase_listeners: list[GamePhaseListener] = []
+        if self.smartlight_controller:
+            self.add_game_phase_listener(self.smartlight_controller)
 
     def run(self) -> None:
         """
@@ -71,9 +74,16 @@ class GloomravenManager:
                 if game_state := self.gloomhaven_client.receive_data(connection):
                     self.update(game_state)
 
+    def add_game_phase_listener(self, listener: GamePhaseListener) -> None:
+        self._game_phase_listeners.append(listener)
+
     def set_game_phase(self, game_phase: GamePhase) -> None:
+        if game_phase == self.game_phase:
+            return
         self.game_phase = game_phase
         logger.info("Game phase is now %s", game_phase)
+        for listener in self._game_phase_listeners:
+            listener.on_game_phase_changed(game_phase)
 
     def update(self, game_state: GameState):
         self.last_game_state = game_state
