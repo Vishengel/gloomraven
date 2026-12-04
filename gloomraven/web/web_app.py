@@ -34,6 +34,7 @@ class Status(BaseModel):
     game_phase: GamePhase | None
     active_elements: dict[str, str]  # Element name to level name, e.g. {"FIRE": "HALF"}
     n_controlled_lights: int
+    lights_follow_elements: bool  # False in phases without elements, see ELEMENT_PHASES
     demo_elements: dict[str, str] | None  # Like active_elements, while a demo runs
     demo_seconds_left: int | None
 
@@ -98,6 +99,7 @@ def _get_status(manager: GloomravenManager) -> Status:
             if level != ElementLevel.INERT
         },
         n_controlled_lights=len(controller.light_ids) if controller else 0,
+        lights_follow_elements=controller.follows_game_elements if controller else False,
         demo_elements=(
             {element.name: level.name for element, level in controller.demo_elements.items()}
             if controller and controller.demo_elements is not None

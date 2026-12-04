@@ -315,7 +315,9 @@
     const strongest = elements.find(([, level]) => level === "FULL") ?? elements[0];
     document.body.dataset.element = strongest ? strongest[0] : "";
 
-    byId("lights").textContent = `${status.n_controlled_lights} lights follow the elements`;
+    byId("lights").textContent = status.lights_follow_elements
+      ? `${status.n_controlled_lights} lights follow the elements`
+      : `The ${status.n_controlled_lights} lights follow the elements during combat`;
     renderDemo(status);
     renderPhases(status.game_phase);
   }

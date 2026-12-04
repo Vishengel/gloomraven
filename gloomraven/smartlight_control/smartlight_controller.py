@@ -8,6 +8,7 @@ from typing import Self
 
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.game_state import GameState
+from gloomraven.game_phase import GamePhase
 from gloomraven.log_config import get_update_id, set_update_id
 from gloomraven.settings import Settings
 from gloomraven.smartlight_control.light_color import LightColor
@@ -28,6 +29,8 @@ logger = logging.getLogger(__name__)
 DEMO_DURATION = 120.0  # Seconds a demo runs before the lights go back to the game
 FLARE_DURATION = 1.5  # Seconds
 ANIMATION_INTERVAL = 0.5  # Seconds between two steps of the living elements; the bulbs can't keep up with much less
+# The phases in which the lights show the game's elements. In the others they keep their own state
+ELEMENT_PHASES = frozenset({GamePhase.SCENARIO_COMBAT})
 
 
 class SmartlightController:
@@ -47,6 +50,8 @@ class SmartlightController:
         # Each is replaced as a whole on every change, so the update thread never sees a half-built dict
         self.game_elements: dict[Element, ElementLevel] = {}
         self.game_elements_update_id: str | None = None  # The X-Haven update that set game_elements
+        # None until a phase is picked in the web UI. The lights then follow the elements, as before there were phases
+        self.game_phase: GamePhase | None = None
         # Elements set from the web UI to try the settings out. Shown instead of the game's while not None
         self.demo_elements: dict[Element, ElementLevel] | None = None
         self._demo_ends_at = 0.0  # time.monotonic()
@@ -75,9 +80,17 @@ class SmartlightController:
         self.stop()
 
     @property
+    def follows_game_elements(self) -> bool:
+        game_phase = self.game_phase
+        return game_phase is None or game_phase in ELEMENT_PHASES
+
+    @property
     def active_elements(self) -> dict[Element, ElementLevel]:
+        """The demo's elements while one runs, else the game's if the phase shows them."""
         demo_elements = self.demo_elements
-        return self.game_elements if demo_elements is None else demo_elements
+        if demo_elements is not None:
+            return demo_elements
+        return self.game_elements if self.follows_game_elements else {}
 
     @property
     def demo_seconds_left(self) -> int | None:
@@ -96,6 +109,10 @@ class SmartlightController:
             self.game_elements_update_id = get_update_id()
             self.game_elements = game_elements
             self._wake_event.set()
+
+    def on_game_phase_changed(self, game_phase: GamePhase) -> None:
+        self.game_phase = game_phase
+        self._wake_event.set()  # Show or clear the elements right away
 
     def apply_settings(self, settings: Settings) -> None:
         self.settings = settings
