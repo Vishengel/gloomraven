@@ -52,7 +52,7 @@ def get_log_config(log_path: Path) -> dict[str, Any]:
         "disable_existing_loggers": False,
         "filters": {"update_id": {"()": UpdateIdFilter}},
         "formatters": {
-            "text": {"format": "%(levelname)s:%(name)s:%(message)s"},
+            "text": {"format": "%(asctime)s %(levelname)s [%(name)s] %(message)s"},  # In the local time zone, see TZ
             "json": {
                 "()": "pythonjsonlogger.json.JsonFormatter",
                 "format": "%(levelname)s %(name)s %(threadName)s %(update_id)s %(message)s",
