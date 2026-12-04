@@ -151,7 +151,7 @@
     #phases { display: flex; flex-wrap: wrap; gap: 8px; }
     #phases button { flex: 1 1 40%; }
     #phases button[aria-pressed=false] { border-color: var(--card-edge); color: var(--text); background: #241f27; }
-    #phase-message { margin-top: 6px; min-height: 1.2em; }
+    #phase-message, #music-message { margin-top: 6px; min-height: 1.2em; }
 
     /* The table view is glanced at during play, so the elements are big */
     #view-table .element { padding: 10px 18px; font-size: 1.2rem; }
@@ -241,6 +241,12 @@
         <button id="rediscover-lights" class="link">Search again for lights</button>
       </div>
       <div id="lights-message" class="muted detail" role="status"></div>
+    </section>
+    <section>
+      <h2>Music</h2>
+      <p class="muted detail">The Spotify playlist for each phase. A phase without one leaves the music alone.</p>
+      <div id="phase-playlists"></div>
+      <div id="music-message" class="muted detail" role="status"></div>
     </section>
     <section>
       <h2>Demo</h2>
@@ -603,6 +609,7 @@
       .filter(Boolean);
     byId("settings").replaceChildren(...fields);
     renderElementColors();
+    renderPhasePlaylists();
   }
 
   // Element colours. The defaults come from the schema, so resetting needs nothing from the server
@@ -671,6 +678,44 @@
   }
 
   const saveSettings = (values) => callSettingsApi("PUT", values);
+
+  // Music: a playlist per phase, saved in the settings
+
+  let playlists = null;  // null until they're fetched from Spotify
+
+  function renderPhasePlaylists() {
+    if (!settings || !playlists) return;
+    const phasePlaylists = settings.values.music.phase_playlists;
+    const sortedPlaylists = [...playlists].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    byId("phase-playlists").replaceChildren(...phases.map(({ phase, title }) => {
+      const select = element("select", { id: `playlist-${phase}` }, [
+        element("option", { value: "", textContent: "No music" }),
+        ...sortedPlaylists.map((playlist) => element("option", {
+          value: playlist.id, textContent: playlist.name, selected: playlist.id === phasePlaylists[phase],
+        })),
+      ]);
+      select.addEventListener("change", () => {
+        const { [phase]: _, ...others } = phasePlaylists;
+        const music = { ...settings.values.music, phase_playlists: select.value ? { ...others, [phase]: select.value } : others };
+        saveSettings({ ...settings.values, music });
+      });
+      return element("div", { className: "setting" }, [element("label", { htmlFor: select.id, textContent: title }), select]);
+    }));
+  }
+
+  async function loadPlaylists() {
+    byId("music-message").textContent = "Fetching your playlists…";
+    try {
+      const response = await fetch("/api/music/playlists");
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
+      playlists = result;
+      byId("music-message").textContent = "";
+      renderPhasePlaylists();
+    } catch (error) {
+      byId("music-message").textContent = `No playlists: ${error.message}`;
+    }
+  }
 
   // Demo: the element buttons show the demo's elements while it runs. Tapping one starts or changes the demo
 
@@ -744,9 +789,12 @@
   });
   showView();
 
-  loadPhases();
+  // The phases first: the music section has a row per phase
+  loadPhases().then(() => {
+    callSettingsApi("GET");
+    loadPlaylists();
+  });
   setInterval(refresh, 2000);
-  callSettingsApi("GET");
   callLightsApi("GET", "/api/lights");
 </script>
 </body>

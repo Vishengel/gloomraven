@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from gloomraven.config import PROJECT_ROOT_PATH, BaseConfig
 from gloomraven.data_model.element_state import Element
+from gloomraven.game_phase import GamePhase
 from gloomraven.smartlight_control.light_color import LightColor
 from gloomraven.smartlight_control.light_modes import LightMode
 from gloomraven.util import write_text_atomically
@@ -40,6 +41,11 @@ class ElementColors(BaseModel):
     def get_light_color(self, element: Element) -> LightColor:
         element_color: ElementColor = getattr(self, element.name.lower())
         return element_color.to_light_color()
+
+
+class MusicSettings(BaseModel):
+    # Spotify playlist id per phase. In a phase without one, the music is left alone
+    phase_playlists: dict[GamePhase, str] = Field(default_factory=dict)
 
 
 # Settings changed from the web UI. The UI builds its form from this model's JSON schema, so a new setting only
@@ -98,6 +104,7 @@ class Settings(BaseModel):
         description="Fire flickers and dark breathes. This sends a lot more to the bulbs",
     )
     element_colors: ElementColors = Field(default_factory=ElementColors, title="Element colours")
+    music: MusicSettings = Field(default_factory=MusicSettings, title="Music")
 
 
 class SettingsStore:

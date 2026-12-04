@@ -6,6 +6,8 @@ import sys
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_config import configure_logging
+from gloomraven.music.config import CONFIG as MUSIC_CONFIG
+from gloomraven.music.spotify_client import SpotifyClient
 from gloomraven.settings import SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import (
@@ -67,7 +69,8 @@ if __name__ == "__main__":
     settings_store = SettingsStore()
     if gloomraven_manager.smartlight_controller:
         gloomraven_manager.smartlight_controller.apply_settings(settings_store.load())
-    start_web_server(gloomraven_manager, args.sl_type, light_selection_store, settings_store)
+    spotify_client = SpotifyClient() if MUSIC_CONFIG.spotify_configured else None
+    start_web_server(gloomraven_manager, args.sl_type, light_selection_store, settings_store, spotify_client)
     signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
         gloomraven_manager.run()
