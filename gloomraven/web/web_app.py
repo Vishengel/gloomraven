@@ -172,9 +172,9 @@ def create_app(
         return _get_status(manager, music_player)
 
     @app.get("/api/music/playlists")
-    def get_playlists() -> list[SpotifyPlaylist]:
+    def get_playlists(refresh: bool = False) -> list[SpotifyPlaylist]:
         try:
-            return _get_music_player(music_player).spotify_client.fetch_my_playlists()
+            return _get_music_player(music_player).spotify_client.fetch_my_playlists(refresh=refresh)
         except SpotifyNotAuthorizedError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except SpotifyError as exc:

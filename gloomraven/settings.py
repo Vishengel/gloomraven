@@ -46,6 +46,8 @@ class ElementColors(BaseModel):
 class MusicSettings(BaseModel):
     # Spotify playlist id per phase. In a phase without one, the music is left alone
     phase_playlists: dict[GamePhase, str] = Field(default_factory=dict)
+    # A playlist tag. Each phase then plays only its playlist's songs that are in a playlist with this tag, if any
+    theme: str | None = None
 
 
 # Settings changed from the web UI. The UI builds its form from this model's JSON schema, so a new setting only

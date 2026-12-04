@@ -90,11 +90,11 @@
     .row input[type=checkbox] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--bronze); }
     .group-row { font-weight: 600; }
     .members { margin-left: 30px; }
-    input[type=text] {
+    input[type=text], input[type=search] {
       flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--card-edge); border-radius: 6px;
       background: var(--bg); color: var(--text); font: inherit;
     }
-    input[type=text]:focus { outline: 2px solid var(--bronze-dim); outline-offset: 1px; }
+    input[type=text]:focus, input[type=search]:focus { outline: 2px solid var(--bronze-dim); outline-offset: 1px; }
 
     .buttons { display: flex; gap: 8px; }
     [hidden] { display: none !important; }
@@ -245,19 +245,28 @@
     </section>
     <section>
       <h2>Music</h2>
-      <p class="muted detail">The Spotify playlist for each phase. A phase without one leaves the music alone.</p>
+      <p class="muted detail">
+        The Spotify playlist for each phase. A phase without one leaves the music alone. You can pick the playlists
+        with "Gloomraven" in their name or description, or tagged below.
+      </p>
+      <div id="theme"></div>
       <div id="phase-playlists"></div>
       <div id="tag-editor" hidden>
         <h3>Tags</h3>
         <p class="muted detail">
-          Tags are saved at the end of the playlist's description on Spotify, like {tags: [Zelda]}. Separate them with
-          commas. Only works on your own playlists.
+          Saved at the end of the playlist's description on Spotify, like {gloomraven: {tags: [Zelda]}}, which also
+          makes it a Gloomraven playlist. Separate the tags with commas. Only works on your own playlists.
         </p>
         <div class="setting">
+          <input type="search" id="tag-search" placeholder="Search all your playlists" aria-label="Search playlists">
           <select id="tag-playlist" aria-label="Playlist to tag"></select>
           <input type="text" id="tag-input" placeholder="Zelda, Calm" aria-label="Tags">
         </div>
         <div class="buttons"><button id="save-tags">Save tags</button></div>
+      </div>
+      <div class="link-row">
+        <button id="refresh-playlists" class="link">Fetch the playlists again</button>
+        <span id="playlist-count" class="muted detail"></span>
       </div>
       <div id="music-message" class="muted detail" role="status"></div>
     </section>
@@ -624,7 +633,7 @@
       .filter(Boolean);
     byId("settings").replaceChildren(...fields);
     renderElementColors();
-    renderPhasePlaylists();
+    renderMusic();
   }
 
   // Element colours. The defaults come from the schema, so resetting needs nothing from the server
@@ -694,44 +703,92 @@
 
   const saveSettings = (values) => callSettingsApi("PUT", values);
 
-  // Music: a playlist per phase, saved in the settings
+  // Music: a theme and a playlist per phase, saved in the settings. Only Gloomraven playlists can be picked
 
-  let playlists = null;  // null until they're fetched from Spotify
+  let playlists = null;  // All playlists in the library, null until they're fetched from Spotify
 
-  function renderPhasePlaylists() {
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+  const gloomravenPlaylists = () => playlists.filter((playlist) => playlist.in_gloomraven).sort(byName);
+
+  function renderMusic() {
     if (!playlists) return;
     renderTagEditor();
+    byId("playlist-count").textContent =
+      `${gloomravenPlaylists().length} Gloomraven playlists of the ${playlists.length} in your library`;
     if (!settings) return;
+    renderTheme();
+    renderPhasePlaylists();
+  }
+
+  function saveMusic(changes) {
+    saveSettings({ ...settings.values, music: { ...settings.values.music, ...changes } });
+  }
+
+  function renderTheme() {
+    const theme = settings.values.music.theme;
+    const tags = [...new Set(gloomravenPlaylists().flatMap((playlist) => playlist.tags))].sort((a, b) => a.localeCompare(b));
+    if (theme && !tags.includes(theme)) tags.push(theme);  // Keep showing a theme whose tag was removed
+    const select = element("select", { id: "theme-select" }, [
+      element("option", { value: "", textContent: "No theme" }),
+      ...tags.map((tag) => element("option", { value: tag, textContent: tag, selected: tag === theme })),
+    ]);
+    select.addEventListener("change", () => saveMusic({ theme: select.value || null }));
+    byId("theme").replaceChildren(element("div", { className: "setting" }, [
+      element("label", { htmlFor: select.id, textContent: "Theme" }),
+      select,
+      element("div", {
+        className: "muted detail",
+        textContent: "Each phase plays only its songs that are also in a playlist with this tag. A phase without " +
+          "such songs plays its whole playlist.",
+      }),
+    ]));
+  }
+
+  function renderPhasePlaylists() {
     const phasePlaylists = settings.values.music.phase_playlists;
-    const sortedPlaylists = [...playlists].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     byId("phase-playlists").replaceChildren(...phases.map(({ phase, title }) => {
+      const choices = gloomravenPlaylists();
+      // Keep showing a picked playlist that's no longer a Gloomraven one, or no longer in the library
+      const pickedId = phasePlaylists[phase];
+      if (pickedId && !choices.some((playlist) => playlist.id === pickedId)) {
+        const picked = playlists.find((playlist) => playlist.id === pickedId);
+        choices.unshift({ id: pickedId, name: picked ? picked.name : "A playlist that's gone from your library" });
+      }
       const select = element("select", { id: `playlist-${phase}` }, [
         element("option", { value: "", textContent: "No music" }),
-        ...sortedPlaylists.map((playlist) => element("option", {
-          value: playlist.id, textContent: playlist.name, selected: playlist.id === phasePlaylists[phase],
+        ...choices.map((playlist) => element("option", {
+          value: playlist.id, textContent: playlist.name, selected: playlist.id === pickedId,
         })),
       ]);
       select.addEventListener("change", () => {
         const { [phase]: _, ...others } = phasePlaylists;
-        const music = { ...settings.values.music, phase_playlists: select.value ? { ...others, [phase]: select.value } : others };
-        saveSettings({ ...settings.values, music });
+        saveMusic({ phase_playlists: select.value ? { ...others, [phase]: select.value } : others });
       });
       return element("div", { className: "setting" }, [element("label", { htmlFor: select.id, textContent: title }), select]);
     }));
   }
 
-  // Tags: pick a playlist, edit its tags, save them to its description on Spotify
+  // Tags: find a playlist, edit its tags, save them to its description on Spotify. Without a search, the list shows
+  // the Gloomraven playlists; with one, the matching playlists of the whole library
+
+  const TAG_SEARCH_LIMIT = 50;
 
   function renderTagEditor() {
     byId("tag-editor").hidden = false;
     const select = byId("tag-playlist");
     const selectedId = select.value;
-    const sortedPlaylists = [...playlists].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    select.replaceChildren(...sortedPlaylists.map((playlist) => element("option", {
+    const query = byId("tag-search").value.trim().toLocaleLowerCase();
+    const matches = query
+      ? playlists.filter((playlist) => playlist.name.toLocaleLowerCase().includes(query)).sort(byName).slice(0, TAG_SEARCH_LIMIT)
+      : gloomravenPlaylists();
+    select.replaceChildren(...matches.map((playlist) => element("option", {
       value: playlist.id,
       textContent: playlist.tags.length ? `${playlist.name} (${playlist.tags.join(", ")})` : playlist.name,
       selected: playlist.id === selectedId,
     })));
+    if (!matches.length) select.append(element("option", { value: "", textContent: query ? "No playlists found" : "No Gloomraven playlists yet: search for one" }));
+    select.disabled = !matches.length;
+    byId("save-tags").disabled = !matches.length;
     showTags();
   }
 
@@ -740,6 +797,7 @@
     byId("tag-input").value = playlist ? playlist.tags.join(", ") : "";
   }
 
+  byId("tag-search").addEventListener("input", renderTagEditor);
   byId("tag-playlist").addEventListener("change", showTags);
   byId("save-tags").addEventListener("click", async () => {
     const playlistId = byId("tag-playlist").value;
@@ -755,7 +813,7 @@
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
       playlists = playlists.map((playlist) => (playlist.id === result.id ? result : playlist));
-      renderPhasePlaylists();
+      renderMusic();
       byId("music-message").textContent = "Saved";
     } catch (error) {
       byId("music-message").textContent = `Failed: ${error.message}`;
@@ -764,19 +822,24 @@
     }
   });
 
-  async function loadPlaylists() {
+  async function loadPlaylists(refresh = false) {
     byId("music-message").textContent = "Fetching your playlists…";
+    byId("refresh-playlists").disabled = true;
     try {
-      const response = await fetch("/api/music/playlists");
+      const response = await fetch(`/api/music/playlists${refresh ? "?refresh=true" : ""}`);
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
       playlists = result;
       byId("music-message").textContent = "";
-      renderPhasePlaylists();
+      renderMusic();
     } catch (error) {
       byId("music-message").textContent = `No playlists: ${error.message}`;
+    } finally {
+      byId("refresh-playlists").disabled = false;
     }
   }
+
+  byId("refresh-playlists").addEventListener("click", () => loadPlaylists(true));
 
   // Demo: the element buttons show the demo's elements while it runs. Tapping one starts or changes the demo
 

@@ -1,4 +1,5 @@
 import logging
+import time
 from collections.abc import Callable
 from typing import Any, ClassVar
 
@@ -7,7 +8,7 @@ from requests import RequestException
 from spotipy import CacheFileHandler, Spotify, SpotifyException, SpotifyOAuth, SpotifyOauthError
 
 from gloomraven.music.config import CONFIG
-from gloomraven.music.playlist_tags import read_tags, write_tags
+from gloomraven.music.playlist_tags import is_gloomraven_playlist, read_tags, write_tags
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,7 @@ class SpotifyPlaylist(BaseModel):
     uri: str
     n_items: int
     tags: list[str]  # From the description, see playlist_tags
+    in_gloomraven: bool  # Can be picked in the web UI: "Gloomraven" is in the name or description
 
     @classmethod
     def from_spotify_dict(cls, playlist: dict[str, Any]) -> "SpotifyPlaylist":
@@ -40,6 +42,7 @@ class SpotifyPlaylist(BaseModel):
         return cls(
             id=playlist["id"],
             name=playlist["name"],
+            in_gloomraven=is_gloomraven_playlist(playlist["name"], description),
             description=description,
             uri=playlist["uri"],
             n_items=items.get("total", 0),
@@ -63,6 +66,9 @@ class SpotifyClient:
         "playlist-modify-public",
     ]
     GET_ITEM_LIMIT: ClassVar[int] = 50  # The most the Spotify API returns per request
+    # A big library takes a request per 50 playlists, so they're kept this long
+    PLAYLIST_CACHE_SECONDS: ClassVar[float] = 300.0
+    PLAY_TRACK_LIMIT: ClassVar[int] = 500  # Songs sent in one play request; Spotify refuses much longer lists
 
     def __init__(self) -> None:
         self._auth_manager = SpotifyOAuth(
@@ -74,6 +80,9 @@ class SpotifyClient:
             open_browser=False,
         )
         self._spotify = Spotify(auth_manager=self._auth_manager, requests_timeout=10, retries=2)
+        # The playlists by id and when they were fetched (time.monotonic()). Replaced as a whole, as the web UI and
+        # the music player use it from different threads
+        self._playlist_cache: tuple[dict[str, SpotifyPlaylist], float] | None = None
 
     def authorize(self) -> str:
         """
@@ -88,16 +97,44 @@ class SpotifyClient:
         user = self._call(self._spotify.current_user)
         return user.get("display_name") or user["id"]
 
-    def fetch_my_playlists(self) -> list[SpotifyPlaylist]:
-        """Fetch the playlists in the user's library: their own and the ones they follow."""
-        playlists = self._fetch_paginated_items(self._spotify.current_user_playlists, limit=self.GET_ITEM_LIMIT)
-        return [SpotifyPlaylist.from_spotify_dict(playlist) for playlist in playlists if playlist]
+    def fetch_my_playlists(self, refresh: bool = False) -> list[SpotifyPlaylist]:
+        """
+        Fetch the playlists in the user's library: their own and the ones they follow.
+
+        Comes from the cache when it was fetched less than PLAYLIST_CACHE_SECONDS ago, unless refresh is set.
+        """
+        cache = self._playlist_cache
+        if refresh or cache is None or time.monotonic() - cache[1] > self.PLAYLIST_CACHE_SECONDS:
+            playlists = self._fetch_paginated_items(self._spotify.current_user_playlists, limit=self.GET_ITEM_LIMIT)
+            parsed = (SpotifyPlaylist.from_spotify_dict(playlist) for playlist in playlists if playlist)
+            cache = ({playlist.id: playlist for playlist in parsed}, time.monotonic())
+            self._playlist_cache = cache
+            logger.info("Fetched %s playlists from Spotify", len(cache[0]))
+        return list(cache[0].values())
 
     def set_playlist_tags(self, playlist_id: str, tags: list[str]) -> SpotifyPlaylist:
-        """Write the tags to the playlist's description, keeping the rest of it. Only works on your own playlists."""
-        description = self._call(self._spotify.playlist, playlist_id, fields="description")["description"] or ""
-        self._call(self._spotify.playlist_change_details, playlist_id, description=write_tags(description, tags))
-        return SpotifyPlaylist.from_spotify_dict(self._call(self._spotify.playlist, playlist_id))
+        """
+        Write Gloomraven's YAML with these tags to the playlist's description, keeping the rest of it.
+
+        That also makes it a Gloomraven playlist. Only works on your own playlists.
+        """
+        playlist_dict = self._call(self._spotify.playlist, playlist_id)
+        description = write_tags(playlist_dict.get("description") or "", tags)
+        self._call(self._spotify.playlist_change_details, playlist_id, description=description)
+        # Built from what was written: fetching the playlist right away can still return the old description
+        playlist = SpotifyPlaylist.from_spotify_dict({**playlist_dict, "description": description})
+        if (cache := self._playlist_cache) is not None:
+            self._playlist_cache = ({**cache[0], playlist.id: playlist}, cache[1])
+        return playlist
+
+    def fetch_track_uris(self, playlist_id: str) -> list[str]:
+        """Fetch the URIs of the songs in a playlist, leaving out local files, which Spotify can't play remotely."""
+        entries = self._fetch_paginated_items(
+            self._spotify.playlist_items, playlist_id, limit=self.GET_ITEM_LIMIT, additional_types=("track",)
+        )
+        # Spotify renamed each entry's "track" to "item" in February 2026; accept both
+        tracks = [entry.get("item") or entry.get("track") for entry in entries if entry]
+        return [track["uri"] for track in tracks if track and track.get("uri") and not track.get("is_local")]
 
     def play_playlist(self, playlist_id: str) -> str:
         """
@@ -105,6 +142,18 @@ class SpotifyClient:
 
         Returns the device's name.
         """
+        device = self._find_active_device()
+        self._call(self._spotify.shuffle, True, device_id=device["id"])
+        self._call(self._spotify.start_playback, device_id=device["id"], context_uri=f"spotify:playlist:{playlist_id}")
+        return device["name"]
+
+    def play_tracks(self, track_uris: list[str]) -> str:
+        """Play these songs, in this order, on the device Spotify is playing on. Returns the device's name."""
+        device = self._find_active_device()
+        self._call(self._spotify.start_playback, device_id=device["id"], uris=track_uris[: self.PLAY_TRACK_LIMIT])
+        return device["name"]
+
+    def _find_active_device(self) -> dict[str, Any]:
         devices = self._call(self._spotify.devices)["devices"]
         device = next((device for device in devices if device["is_active"]), None)
         if device is None:
@@ -112,9 +161,7 @@ class SpotifyClient:
             raise SpotifyNoActiveDeviceError(
                 f"Spotify isn't playing anywhere. Play something on the device to use first (devices found: {found})"
             )
-        self._call(self._spotify.shuffle, True, device_id=device["id"])
-        self._call(self._spotify.start_playback, device_id=device["id"], context_uri=f"spotify:playlist:{playlist_id}")
-        return device["name"]
+        return device
 
     def _fetch_paginated_items(self, fetch_function: Callable[..., Any], *args: Any, **kwargs: Any) -> list[dict]:
         result = self._call(fetch_function, *args, **kwargs)
