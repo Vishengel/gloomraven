@@ -23,6 +23,7 @@ USER gloomraven
 ENV HOME=/data \
     LIGHT_SELECTION_PATH=/data/light_selection.json \
     SETTINGS_PATH=/data/settings.json \
+    SPOTIFY_TOKEN_PATH=/data/spotify_token.json \
     LOG_PATH=/data/logs/gloomraven.jsonl
 VOLUME /data
 
