@@ -10,7 +10,9 @@ from gloomraven.smartlight_control.light_color import WARM_WHITE_KELVIN, LightCo
 from gloomraven.smartlight_control.smartlight_clients.config import CONFIG
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     AvailableLight,
+    LightReadError,
     SmartlightClient,
+    UnknownLightError,
 )
 
 logger = logging.getLogger(__name__)
@@ -148,18 +150,26 @@ class PhilipsWizClient(SmartlightClient):
         states = self._run_async_threadsafe(get_states())
         return {light_id: state for light_id, state in zip(light_ids, states, strict=True) if state is not None}
 
+    def _read_light_state(self, light_key: str) -> dict[str, Any]:
+        mac = _normalise_mac(light_key)
+        light = next((light for light in self.discovered_lights if light.mac == mac), None)
+        if light is None:
+            raise UnknownLightError(f"No WiZ light found with MAC address {light_key}")
+        state = self._run_async_threadsafe(self._get_light_state_async(light))
+        if state is None:
+            raise LightReadError(f"Could not read the state of WiZ light {light_key} at {light.ip}")
+        return state
+
     @staticmethod
     async def _get_light_state_async(light: wizlight) -> dict[str, Any] | None:
         try:
             # Newer pywizlight versions return one state per bulb head; regular bulbs only have one
             states = await light.updateState()
         except WizLightError as exc:
-            logger.warning(
-                "Could not read the state of WiZ light at %s, it won't be restored: %s", light.ip, _describe_error(exc)
-            )
+            logger.warning("Could not read the state of WiZ light at %s: %s", light.ip, _describe_error(exc))
             return None
         if not states or states[0] is None:
-            logger.warning("WiZ light at %s returned no state, it won't be restored", light.ip)
+            logger.warning("WiZ light at %s returned no state", light.ip)
             return None
         return dict(states[0].pilotResult)
 

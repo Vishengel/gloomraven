@@ -8,6 +8,14 @@ from gloomraven.smartlight_control.light_color import LightColor
 logger = logging.getLogger(__name__)
 
 
+class LightReadError(Exception):
+    """A light's state could not be read, e.g. because it is unplugged."""
+
+
+class UnknownLightError(LightReadError):
+    """No light with this key was found."""
+
+
 @dataclass(frozen=True)
 class AvailableLight:
     key: str  # What identifies the light in the light selection: the MAC address for WiZ, the name for Hue
@@ -42,6 +50,16 @@ class SmartlightClient(ABC):
         """Return the colour each light had before the game, e.g. to tint it instead of replacing its colour."""
         return {light_id: self._get_color_from_state(state) for light_id, state in self._saved_states.items()}
 
+    def read_light_color(self, light_key: str) -> LightColor:
+        """
+        Read the colour a light shows right now, selected or not, e.g. one set in the brand's own app.
+
+        :param light_key: See `AvailableLight.key`.
+        :raises UnknownLightError: When there is no light with this key.
+        :raises LightReadError: When the light can't be read.
+        """
+        return self._get_color_from_state(self._read_light_state(light_key))
+
     def change_color_by_light_ids(
         self, light_ids: list[int], color: LightColor, transition_speed: int | None = None
     ) -> None:
@@ -55,6 +73,11 @@ class SmartlightClient(ABC):
     @abstractmethod
     def _get_light_states(self, light_ids: list[int]) -> dict[int, Any]:
         """Return the brand-specific state of each light, in a form `_set_light_states` can apply again."""
+        ...
+
+    @abstractmethod
+    def _read_light_state(self, light_key: str) -> Any:
+        """Read the brand-specific state of any light found, like `_get_light_states`. Raises as `read_light_color`."""
         ...
 
     @abstractmethod

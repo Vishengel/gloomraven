@@ -142,6 +142,11 @@ class SmartlightController:
             self._shown_colors = {}  # A pulse can hit controlled lights too, so send their colours again
         self._wake_event.set()
 
+    def read_light_color(self, light_key: str) -> LightColor:
+        """Read the colour a light shows now, e.g. to copy one set in the brand's own app. Raises LightReadError."""
+        with self._lights_lock:
+            return self.smartlight_client.read_light_color(light_key)
+
     def rediscover_lights(self) -> None:
         self._reconfigure_lights(self.smartlight_client.rediscover_lights)
 
