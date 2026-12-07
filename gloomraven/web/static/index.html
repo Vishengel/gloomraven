@@ -172,23 +172,24 @@
     .toggle { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
     .toggle input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--bronze); }
 
-    /* Element colours: a colour swatch and a brightness slider per element */
-    .element-color {
+    /* Element colours and light scenes: a colour swatch and a brightness slider per row */
+    .color-row {
       display: grid; grid-template-columns: 5.5rem 44px 1fr auto; align-items: center; gap: 10px; padding: 6px 0;
     }
-    .element-color .name {
+    .color-row .name {
       font: 600 0.95rem var(--serif); text-transform: capitalize; color: color-mix(in srgb, var(--c) 65%, white);
     }
-    .element-color input[type=color] {
+    .color-row input[type=color] {
       width: 44px; height: 32px; padding: 0; border: 1px solid var(--card-edge); border-radius: 6px;
       background: none; cursor: pointer;
     }
-    .element-color input[type=range] { width: 100%; min-width: 0; accent-color: var(--c); }
-    .element-color output { font-size: 0.85rem; color: var(--muted); min-width: 2.6rem; text-align: right; }
-    .element-color .actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-    .element-color .link { padding: 0; font-size: 0.85rem; }
+    .color-row input[type=range] { width: 100%; min-width: 0; accent-color: var(--c); }
+    .color-row output { font-size: 0.85rem; color: var(--muted); min-width: 2.6rem; text-align: right; }
+    .color-row .actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+    .color-row .link { padding: 0; font-size: 0.85rem; }
     /* "Copy from light": looks like a link, opens the list of lights */
-    select.copy-from {
+    .color-row .placeholder { grid-column: 2 / -1; }
+    select.copy-from, select.effect {
       width: auto; padding: 0; border: none; background: none; color: var(--bronze); font-size: 0.85rem;
       cursor: pointer;
     }
@@ -307,6 +308,18 @@
       <div id="element-colors-message" class="muted detail" role="status"></div>
       <div class="link-row"><button id="reset-colors" class="link">Reset all colours to the defaults</button></div>
     </section>
+    <section>
+      <h2>Light scenes</h2>
+      <p class="muted detail">
+        What the lights show in each phase while no element does. In combat the elements show over the scene, and
+        the tint mode tints it. A scenario's own scene is used instead during its intro and combat.
+      </p>
+      <div id="phase-scenes"></div>
+      <h3>Scenarios</h3>
+      <div id="scenario-scenes"></div>
+      <div class="link-row"><button id="add-scenario-scene" class="link" hidden></button></div>
+      <div id="scenes-message" class="muted detail" role="status"></div>
+    </section>
     <!-- Only shown while the light selection has unsaved changes -->
     <div id="save-bar" hidden>
       <span id="save-bar-text"></span>
@@ -348,6 +361,8 @@
       (status.connected_to_x_haven ? "Connected to X-Haven at " : "Not connected to X-Haven at ") +
       status.x_haven_address;
 
+    currentScenario = status.scenario;
+    if (settings) renderAddScenarioScene();
     byId("scenario").textContent =
       status.scenario === null ? "No game state received yet" : `${status.scenario}, round ${status.round}`;
 
@@ -653,6 +668,7 @@
       .filter(Boolean);
     byId("settings").replaceChildren(...fields);
     renderElementColors();
+    renderScenes();
     renderMusic();
   }
 
@@ -720,7 +736,7 @@
     reset.addEventListener("click", () => saveElementColor(name, defaultElementColor(name)));
     const copy = copyFromLight(`Copy the colour of ${name} from a light`, byId("element-colors-message"),
       (elementColor) => saveElementColor(name, elementColor));
-    const row = element("div", { className: "element-color" }, [
+    const row = element("div", { className: "color-row" }, [
       element("span", { className: "name", textContent: name }), swatch, slider, output,
       element("div", { className: "actions" }, [copy, reset]),
     ]);
@@ -742,6 +758,86 @@
     const elementColors = Object.fromEntries(ELEMENT_NAMES.map((name) => [name, defaultElementColor(name)]));
     saveSettings({ ...settings.values, element_colors: elementColors });
   });
+
+  // Light scenes: one per phase, and per scenario for its intro and combat. See LightScenes in settings.py
+
+  let currentScenario = null;  // The scenario on the table, from the status
+  const NEW_SCENE = { color: "#ffa04d", brightness: 60, effect: "steady" };
+
+  function saveScene(kind, name, scene) {
+    const scenes = { ...settings.values.light_scenes[kind] };
+    if (scene) scenes[name] = scene;
+    else delete scenes[name];
+    const lightScenes = { ...settings.values.light_scenes, [kind]: scenes };
+    return saveSettings({ ...settings.values, light_scenes: lightScenes });
+  }
+
+  function effectSelect(label, value) {
+    const titles = settings.json_schema.$defs.LightScene.properties.effect.option_titles;
+    const select = element("select", { className: "effect", title: label },
+      settings.json_schema.$defs.LightEffect.enum.map((effect) => element("option", { value: effect, textContent: titles[effect] })));
+    select.setAttribute("aria-label", label);
+    select.value = value;
+    return select;
+  }
+
+  /** A scene to edit, or a button to add one. save(scene) saves it, or removes it when given null. */
+  function sceneRow(label, scene, save, removeLabel) {
+    const name = element("span", { className: "name", textContent: label });
+    if (!scene) {
+      const add = element("button", { className: "link", textContent: "Add a scene" });
+      add.addEventListener("click", () => save(NEW_SCENE));
+      return element("div", { className: "color-row" }, [
+        name,
+        element("span", { className: "placeholder muted detail", textContent: "The lights keep their own state" }),
+        element("div", { className: "actions" }, [add]),
+      ]);
+    }
+    const swatch = element("input", { type: "color", value: scene.color, title: `Colour of ${label}` });
+    swatch.setAttribute("aria-label", `Colour of ${label}`);
+    const output = element("output", { textContent: `${scene.brightness}%` });
+    const slider = element("input", { type: "range", min: 1, max: 100, value: scene.brightness });
+    slider.setAttribute("aria-label", `Brightness of ${label}`);
+    const effect = effectSelect(`Effect of ${label}`, scene.effect);
+    const current = () => ({ color: swatch.value, brightness: Number(slider.value), effect: effect.value });
+    swatch.addEventListener("change", () => save(current()));
+    slider.addEventListener("input", () => (output.textContent = `${slider.value}%`));
+    slider.addEventListener("change", () => save(current()));
+    effect.addEventListener("change", () => save(current()));
+    const copy = copyFromLight(`Copy the colour of ${label} from a light`, byId("scenes-message"),
+      (lightColor) => save({ ...lightColor, effect: effect.value }));
+    const remove = element("button", { className: "link", textContent: removeLabel });
+    remove.addEventListener("click", () => save(null));
+    const row = element("div", { className: "color-row" }, [
+      name, swatch, slider, output, element("div", { className: "actions" }, [effect, copy, remove]),
+    ]);
+    row.style.setProperty("--c", scene.color);
+    return row;
+  }
+
+  function renderScenes() {
+    const { phase_scenes, scenario_scenes } = settings.values.light_scenes;
+    byId("phase-scenes").replaceChildren(...phases.map(({ phase, title }) =>
+      sceneRow(title, phase_scenes[phase], (scene) => saveScene("phase_scenes", phase, scene), "No scene")));
+    const scenarios = Object.keys(scenario_scenes).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    byId("scenario-scenes").replaceChildren(...scenarios.map((scenario) =>
+      sceneRow(scenario, scenario_scenes[scenario], (scene) => saveScene("scenario_scenes", scenario, scene), "Remove")));
+    if (!scenarios.length) {
+      byId("scenario-scenes").replaceChildren(element("p", { className: "muted detail", textContent:
+        "No scenario has its own scene yet. Start one in X-Haven to give it one here." }));
+    }
+    renderAddScenarioScene();
+  }
+
+  function renderAddScenarioScene() {
+    const button = byId("add-scenario-scene");
+    button.hidden = !currentScenario || currentScenario in settings.values.light_scenes.scenario_scenes;
+    button.textContent = `Give ${currentScenario} its own scene`;
+  }
+
+  // Starts from the combat scene, which is the one it replaces for most of the scenario
+  byId("add-scenario-scene").addEventListener("click", () => saveScene("scenario_scenes", currentScenario,
+    settings.values.light_scenes.phase_scenes.scenario_combat ?? NEW_SCENE));
 
   async function callSettingsApi(method, values) {
     try {
