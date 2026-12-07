@@ -185,7 +185,13 @@
     }
     .element-color input[type=range] { width: 100%; min-width: 0; accent-color: var(--c); }
     .element-color output { font-size: 0.85rem; color: var(--muted); min-width: 2.6rem; text-align: right; }
-    .element-color .link { grid-column: 2 / -1; justify-self: start; padding: 0; font-size: 0.85rem; }
+    .element-color .actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+    .element-color .link { padding: 0; font-size: 0.85rem; }
+    /* "Copy from light": looks like a link, opens the list of lights */
+    select.copy-from {
+      width: auto; padding: 0; border: none; background: none; color: var(--bronze); font-size: 0.85rem;
+      cursor: pointer;
+    }
 
     /* Demo: element buttons that go inert, strong, waning, inert when tapped */
     #demo-elements { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
@@ -298,6 +304,7 @@
     <section>
       <h2>Element colours</h2>
       <div id="element-colors"></div>
+      <div id="element-colors-message" class="muted detail" role="status"></div>
       <div class="link-row"><button id="reset-colors" class="link">Reset all colours to the defaults</button></div>
     </section>
     <!-- Only shown while the light selection has unsaved changes -->
@@ -649,6 +656,42 @@
     renderMusic();
   }
 
+  // Copy from light: pick a light, and get the colour it shows now, e.g. one tuned in the WiZ or Hue app
+
+  const lightName = (light) => lights.names[light.key] ?? light.key;
+
+  function fillLightOptions(select) {
+    const sorted = [...lights.lights].sort((a, b) => lightName(a).localeCompare(lightName(b), undefined, { numeric: true }));
+    select.replaceChildren(
+      element("option", { value: "", textContent: "Copy from light…" }),
+      ...sorted.map((light) => element("option", { value: light.key, textContent: lightName(light) })),
+    );
+  }
+
+  /** A list of lights that calls onColor({ color, brightness }) with the colour of the light picked. */
+  function copyFromLight(label, messageElement, onColor) {
+    const select = element("select", { className: "copy-from", title: label });
+    select.setAttribute("aria-label", label);
+    fillLightOptions(select);
+    select.addEventListener("focus", () => fillLightOptions(select));  // The lights can load after the settings
+    select.addEventListener("change", async () => {
+      const key = select.value;
+      select.value = "";
+      if (!key) return;
+      messageElement.textContent = "Reading the light…";
+      try {
+        const response = await fetch(`/api/lights/color?key=${encodeURIComponent(key)}`);
+        const result = await response.json();
+        if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
+        messageElement.textContent = "";
+        await onColor(result);
+      } catch (error) {
+        messageElement.textContent = `Failed: ${error.message}`;
+      }
+    });
+    return select;
+  }
+
   // Element colours. The defaults come from the schema, so resetting needs nothing from the server
 
   const ELEMENT_NAMES = ["fire", "ice", "air", "earth", "light", "dark"];
@@ -675,8 +718,11 @@
     const isDefault = JSON.stringify(value) === JSON.stringify(defaultElementColor(name));
     const reset = element("button", { className: "link", textContent: "Reset to default", hidden: isDefault });
     reset.addEventListener("click", () => saveElementColor(name, defaultElementColor(name)));
+    const copy = copyFromLight(`Copy the colour of ${name} from a light`, byId("element-colors-message"),
+      (elementColor) => saveElementColor(name, elementColor));
     const row = element("div", { className: "element-color" }, [
-      element("span", { className: "name", textContent: name }), swatch, slider, output, reset,
+      element("span", { className: "name", textContent: name }), swatch, slider, output,
+      element("div", { className: "actions" }, [copy, reset]),
     ]);
     row.style.setProperty("--c", `var(--${name})`);
     return row;
