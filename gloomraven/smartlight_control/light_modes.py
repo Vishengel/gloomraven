@@ -1,15 +1,13 @@
-import math
-import random
 from enum import StrEnum
 
 from gloomraven.data_model.element_state import Element
 from gloomraven.smartlight_control.light_color import LightColor, mix_colors
+from gloomraven.smartlight_control.light_effects import LightEffect, apply_effect
 
 WHITE = LightColor(255, 255, 255, brightness=100)
 FLARE_WHITENESS = 0.5  # How far an infusion flare moves the element's colour towards white
-BREATH_PERIOD = 6.0  # Seconds for dark to breathe in and out once
-BREATH_DEPTH = 0.45  # Fraction of the brightness that dark breathes away at its dimmest
-FLICKER_DEPTH = 0.35  # Fraction of the brightness that fire can flicker away
+# The living elements: how an element moves. The others are steady
+ELEMENT_EFFECTS: dict[Element, LightEffect] = {Element.FIRE: LightEffect.FLICKER, Element.DARK: LightEffect.BREATHE}
 
 
 class LightMode(StrEnum):
@@ -69,19 +67,16 @@ def build_flare_frame(light_ids: list[int], color: LightColor) -> dict[int, Ligh
 
 
 def animate_elements(frame: LightFrame, now: float) -> LightFrame:
-    """Make fire flicker like a candle and dark breathe slowly. Other elements stay as they are."""
-    animated: LightFrame = {}
-    for light_id, (element, color) in frame.items():
-        if element == Element.FIRE:
-            factor = 1 - random.uniform(0, FLICKER_DEPTH)
-            color = color.with_brightness(round(color.brightness * factor))
-        elif element == Element.DARK:
-            # Starts and ends a breath at full brightness
-            depth = BREATH_DEPTH * (1 - math.cos(2 * math.pi * now / BREATH_PERIOD)) / 2
-            color = color.with_brightness(round(color.brightness * (1 - depth)))
-        animated[light_id] = (element, color)
-    return animated
+    """Give each element its effect from ELEMENT_EFFECTS, e.g. fire flickers. A blend of elements stays steady."""
+    return {
+        light_id: (element, apply_effect(_get_element_effect(element), color, now, light_id))
+        for light_id, (element, color) in frame.items()
+    }
 
 
 def is_animated(frame: LightFrame) -> bool:
-    return any(element in (Element.FIRE, Element.DARK) for element, _ in frame.values())
+    return any(_get_element_effect(element) != LightEffect.STEADY for element, _ in frame.values())
+
+
+def _get_element_effect(element: Element | None) -> LightEffect:
+    return ELEMENT_EFFECTS.get(element, LightEffect.STEADY) if element else LightEffect.STEADY
