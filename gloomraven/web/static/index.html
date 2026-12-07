@@ -175,7 +175,7 @@
 
     /* Element colours and light scenes: a colour swatch and a brightness slider per row */
     .color-row {
-      display: grid; grid-template-columns: 5.5rem 44px 1fr auto; align-items: center; gap: 10px; padding: 6px 0;
+      display: grid; grid-template-columns: 5.5rem 44px 34px 1fr auto; align-items: center; gap: 10px; padding: 6px 0;
     }
     .color-row .name {
       font: 600 0.95rem var(--serif); text-transform: capitalize; color: color-mix(in srgb, var(--c) 65%, white);
@@ -186,14 +186,22 @@
     }
     .color-row input[type=range] { width: 100%; min-width: 0; accent-color: var(--c); }
     .color-row output { font-size: 0.85rem; color: var(--muted); min-width: 2.6rem; text-align: right; }
-    .color-row .actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+    .color-row .actions { grid-column: 2 / -1; margin-top: -2px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
     .color-row .link { padding: 0; font-size: 0.85rem; }
     /* "Copy from light": looks like a link, opens the list of lights */
     .color-row .placeholder { grid-column: 2 / -1; }
-    select.copy-from, select.effect {
+    select.effect {
       width: auto; padding: 0; border: none; background: none; color: var(--bronze); font-size: 0.85rem;
       cursor: pointer;
     }
+    /* Copy from light: a pipette button that opens the list of lights */
+    select.copy-from {
+      appearance: none; width: 34px; height: 30px; padding: 0; border: 1px solid var(--card-edge); border-radius: 6px;
+      color: transparent; cursor: pointer;
+      background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c39a5b' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3a2.8 2.8 0 0 1 4 4l-2 2-4-4z'/%3E%3Cpath d='m13 4 7 7'/%3E%3Cpath d='M14.5 7.5 5 17v2h2l9.5-9.5'/%3E%3Cpath d='M3.5 20.5 5 19'/%3E%3C/svg%3E") center / 18px no-repeat;
+    }
+    select.copy-from:hover, select.copy-from:focus-visible { border-color: var(--bronze-dim); }
+    select.copy-from option { color: var(--text); background: var(--card); }
 
     /* Light scenes: one line each, that opens to edit the scene */
     .scene { border-bottom: 1px solid rgb(255 255 255 / 0.04); }
@@ -215,7 +223,7 @@
       padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em;
       text-transform: uppercase; color: var(--bg); background: var(--bronze);
     }
-    .color-row.scene-editor { grid-template-columns: 44px 1fr auto; padding: 0 0 12px 24px; }
+    .color-row.scene-editor { grid-template-columns: 44px 34px 1fr auto; padding: 0 0 12px 24px; }
     .color-row.scene-editor .actions { grid-column: 1 / -1; }
     .scene-editor .toggle { grid-column: 1 / -1; padding: 0; }
     #scene-now { margin-top: 6px; }
@@ -771,8 +779,8 @@
     const copy = copyFromLight(`Copy the colour of ${name} from a light`, byId("element-colors-message"),
       (elementColor) => saveElementColor(name, elementColor));
     const row = element("div", { className: "color-row" }, [
-      element("span", { className: "name", textContent: name }), swatch, slider, output,
-      element("div", { className: "actions" }, [copy, reset]),
+      element("span", { className: "name", textContent: name }), swatch, copy, slider, output,
+      ...(isDefault ? [] : [element("div", { className: "actions" }, [reset])]),
     ]);
     row.style.setProperty("--c", `var(--${name})`);
     return row;
@@ -869,13 +877,13 @@
       effect.addEventListener("change", () => save(current()));
       const copy = copyFromLight(`Copy the colour of ${label} from a light`, byId("scenes-message"),
         (lightColor) => save({ ...lightColor, effect: effect.value }));
-      const actions = [effect, copy];
+      const actions = [effect];
       if (removable) {
         const remove = element("button", { className: "link", textContent: "Remove" });
         remove.addEventListener("click", () => save(null));
         actions.push(remove);
       }
-      editor.append(swatch, slider, output, element("div", { className: "actions" }, actions));
+      editor.append(swatch, copy, slider, output, element("div", { className: "actions" }, actions));
     }
     details.append(summary, editor);
     return details;
