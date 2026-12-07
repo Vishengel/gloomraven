@@ -16,7 +16,7 @@ from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_reader import read_log_records
 from gloomraven.music.music_player import MusicPlayer
 from gloomraven.music.spotify_client import SpotifyError, SpotifyNotAuthorizedError, SpotifyPlaylist
-from gloomraven.settings import ElementColor, Settings, SettingsStore
+from gloomraven.settings import ElementColor, LightScene, SceneSource, Settings, SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     AvailableLight,
@@ -32,6 +32,12 @@ logger = logging.getLogger(__name__)
 STATIC_PATH = Path(__file__).parent / "static"
 
 
+class SceneStatus(BaseModel):
+    scene: LightScene
+    source: SceneSource
+    name: str  # The scenario, surroundings or phase whose scene it is
+
+
 class Status(BaseModel):
     x_haven_address: str
     connected_to_x_haven: bool
@@ -41,6 +47,7 @@ class Status(BaseModel):
     active_elements: dict[str, str]  # Element name to level name, e.g. {"FIRE": "HALF"}
     n_controlled_lights: int
     lights_follow_elements: bool  # False in phases without elements, see ELEMENT_PHASES
+    light_scene: SceneStatus | None  # The scene the lights show while no element does. None: their own state
     demo_elements: dict[str, str] | None  # Like active_elements, while a demo runs
     demo_seconds_left: int | None
     music_status: str | None  # None while Spotify isn't set up or no phase was picked
@@ -111,6 +118,7 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) ->
         },
         n_controlled_lights=len(controller.light_ids) if controller else 0,
         lights_follow_elements=controller.follows_game_elements if controller else False,
+        light_scene=_get_scene_status(controller),
         demo_elements=(
             {element.name: level.name for element, level in controller.demo_elements.items()}
             if controller and controller.demo_elements is not None
@@ -119,6 +127,13 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) ->
         demo_seconds_left=controller.demo_seconds_left if controller else None,
         music_status=music_player.status if music_player else None,
     )
+
+
+def _get_scene_status(controller: SmartlightController | None) -> SceneStatus | None:
+    chosen_scene = controller.chosen_scene if controller else None
+    if chosen_scene is None:
+        return None
+    return SceneStatus(scene=chosen_scene.scene, source=chosen_scene.source, name=chosen_scene.name)
 
 
 def _parse_elements(elements: dict[str, str]) -> dict[Element, ElementLevel]:

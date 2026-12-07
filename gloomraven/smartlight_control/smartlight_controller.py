@@ -10,7 +10,7 @@ from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
 from gloomraven.log_config import get_update_id, set_update_id
-from gloomraven.settings import LightScene, Settings
+from gloomraven.settings import ChosenScene, LightScene, Settings
 from gloomraven.smartlight_control.light_color import LightColor
 from gloomraven.smartlight_control.light_effects import LightEffect, apply_effect
 from gloomraven.smartlight_control.light_modes import (
@@ -98,9 +98,14 @@ class SmartlightController:
         return self.game_elements if self.follows_game_elements else {}
 
     @property
-    def scene(self) -> LightScene | None:
+    def chosen_scene(self) -> ChosenScene | None:
         """The scene of the scenario or the phase, see `LightScenes.get_scene`."""
         return self.settings.light_scenes.get_scene(self.game_phase, self.scenario)
+
+    @property
+    def scene(self) -> LightScene | None:
+        chosen_scene = self.chosen_scene
+        return chosen_scene.scene if chosen_scene else None
 
     @property
     def demo_seconds_left(self) -> int | None:
