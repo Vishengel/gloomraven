@@ -150,6 +150,16 @@
     }
     #save-bar-text { flex: 1; color: var(--bronze); font-weight: 600; }
     #save-bar button { flex: none; padding: 8px 16px; }
+    /* Trying out a scene: above the tab bar, wherever the page is scrolled */
+    #preview-bar {
+      position: fixed; z-index: 2; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom));
+      max-width: 448px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+      border-radius: 12px; background: #241d16; border: 1px solid var(--bronze-dim);
+      box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+    }
+    #preview-bar[hidden] { display: none; }
+    #preview-text { flex: 1; color: var(--bronze); font-weight: 600; }
+    #preview-bar button { flex: none; padding: 8px 16px; }
 
     /* Game phases: a button per phase, the current one lit */
     #phases { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -357,6 +367,11 @@
       <div class="link-row"><button id="add-scenario-scene" class="link" hidden></button></div>
       <div id="surroundings-toggle"></div>
       <div id="scenes-message" class="muted detail" role="status"></div>
+      <!-- Sticks to the bottom while a scene is tried out on the lights -->
+      <div id="preview-bar" hidden>
+        <span id="preview-text"></span>
+        <button id="stop-preview" class="secondary">Stop</button>
+      </div>
     </section>
     <!-- Only shown while the light selection has unsaved changes -->
     <div id="save-bar" hidden>
@@ -424,6 +439,7 @@
       ? `${status.n_controlled_lights} lights follow the elements`
       : `The ${status.n_controlled_lights} lights follow the elements during combat`;
     renderDemo(status);
+    renderPreview(status);
     renderPhases(status.game_phase);
     byId("music-status").hidden = status.music_status === null;
     byId("music-status").textContent = status.music_status ?? "";
@@ -877,7 +893,9 @@
       effect.addEventListener("change", () => save(current()));
       const copy = copyFromLight(`Copy the colour of ${label} from a light`, byId("scenes-message"),
         (lightColor) => save({ ...lightColor, effect: effect.value }));
-      const actions = [effect];
+      const tryOut = element("button", { className: "link", textContent: "Try on the lights" });
+      tryOut.addEventListener("click", () => callPreviewApi("PUT", current()));
+      const actions = [effect, tryOut];
       if (removable) {
         const remove = element("button", { className: "link", textContent: "Remove" });
         remove.addEventListener("click", () => save(null));
@@ -1155,6 +1173,33 @@
   }
 
   byId("stop-demo").addEventListener("click", () => callDemoApi("DELETE"));
+
+  // Trying out a scene on the lights for a while, from its editor
+
+  async function callPreviewApi(method, scene) {
+    try {
+      const response = await fetch("/api/scene-preview", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: scene && JSON.stringify(scene),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
+      render(result);
+    } catch (error) {
+      byId("scenes-message").textContent = `Failed: ${error.message}`;
+    }
+  }
+
+  function renderPreview(status) {
+    const previewing = status.preview_seconds_left !== null;
+    byId("preview-bar").hidden = !previewing;
+    if (previewing) {
+      byId("preview-text").textContent = `Trying out on the lights, ${formatSeconds(status.preview_seconds_left)} left`;
+    }
+  }
+
+  byId("stop-preview").addEventListener("click", () => callPreviewApi("DELETE"));
 
   // Views, kept in the URL hash so the back button and a bookmark work
 

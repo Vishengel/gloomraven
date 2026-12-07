@@ -71,6 +71,7 @@ class SceneSource(StrEnum):
     SCENARIO = "scenario"  # The scenario's own scene
     SURROUNDINGS = "surroundings"  # The scene of the surroundings that the scenario's name suggests
     PHASE = "phase"  # The phase's scene
+    PREVIEW = "preview"  # A scene being tried out from the web UI, shown instead of all others
 
 
 @dataclass(frozen=True)
