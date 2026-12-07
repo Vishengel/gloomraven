@@ -50,6 +50,7 @@ class Status(BaseModel):
     light_scene: SceneStatus | None  # The scene the lights show while no element does. None: their own state
     demo_elements: dict[str, str] | None  # Like active_elements, while a demo runs
     demo_seconds_left: int | None
+    preview_seconds_left: int | None  # While a scene is tried out, see light_scene
     music_status: str | None  # None while Spotify isn't set up or no phase was picked
 
 
@@ -125,6 +126,7 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) ->
             else None
         ),
         demo_seconds_left=controller.demo_seconds_left if controller else None,
+        preview_seconds_left=controller.preview_seconds_left if controller else None,
         music_status=music_player.status if music_player else None,
     )
 
@@ -257,6 +259,16 @@ def create_app(
         if music_player:
             music_player.apply_settings(settings.music)
         return get_settings()
+
+    @app.put("/api/scene-preview")
+    def start_scene_preview(scene: LightScene) -> Status:
+        _get_controller(manager).start_preview(scene)
+        return _get_status(manager, music_player)
+
+    @app.delete("/api/scene-preview")
+    def stop_scene_preview() -> Status:
+        _get_controller(manager).stop_preview()
+        return _get_status(manager, music_player)
 
     @app.put("/api/demo")
     def start_demo(request: DemoRequest) -> Status:

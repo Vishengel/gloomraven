@@ -10,7 +10,7 @@ from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
 from gloomraven.log_config import get_update_id, set_update_id
-from gloomraven.settings import ChosenScene, LightScene, Settings
+from gloomraven.settings import ChosenScene, LightScene, SceneSource, Settings
 from gloomraven.smartlight_control.light_color import LightColor
 from gloomraven.smartlight_control.light_effects import LightEffect, apply_effect
 from gloomraven.smartlight_control.light_modes import (
@@ -28,6 +28,7 @@ from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
 logger = logging.getLogger(__name__)
 
 DEMO_DURATION = 120.0  # Seconds a demo runs before the lights go back to the game
+PREVIEW_DURATION = 30.0  # Seconds a scene is tried out before the lights go back to the game
 FLARE_DURATION = 1.5  # Seconds
 ANIMATION_INTERVAL = 0.5  # Seconds between two steps of the living elements; the bulbs can't keep up with much less
 # The phases in which the lights show the game's elements. In the others they keep their own state
@@ -60,6 +61,9 @@ class SmartlightController:
         # Elements set from the web UI to try the settings out. Shown instead of the game's while not None
         self.demo_elements: dict[Element, ElementLevel] | None = None
         self._demo_ends_at = 0.0  # time.monotonic()
+        # A scene set from the web UI to try it out. Shown instead of the game's scene and elements while not None
+        self.preview_scene: LightScene | None = None
+        self._preview_ends_at = 0.0  # time.monotonic()
 
         self._cycle_index = 0  # How many turns the elements have taken
         self._next_turn_at = 0.0  # time.monotonic()
@@ -95,17 +99,28 @@ class SmartlightController:
         demo_elements = self.demo_elements
         if demo_elements is not None:
             return demo_elements
+        if self.preview_scene is not None:
+            return {}  # Leave the lights to the scene being tried out
         return self.game_elements if self.follows_game_elements else {}
 
     @property
     def chosen_scene(self) -> ChosenScene | None:
-        """The scene of the scenario or the phase, see `LightScenes.get_scene`."""
+        """The scene being tried out, else that of the scenario or the phase, see `LightScenes.get_scene`."""
+        preview_scene = self.preview_scene
+        if preview_scene is not None:
+            return ChosenScene(preview_scene, SceneSource.PREVIEW, "Trying out a scene")
         return self.settings.light_scenes.get_scene(self.game_phase, self.scenario)
 
     @property
     def scene(self) -> LightScene | None:
         chosen_scene = self.chosen_scene
         return chosen_scene.scene if chosen_scene else None
+
+    @property
+    def preview_seconds_left(self) -> int | None:
+        if self.preview_scene is None:
+            return None
+        return max(0, math.ceil(self._preview_ends_at - time.monotonic()))
 
     @property
     def demo_seconds_left(self) -> int | None:
@@ -137,8 +152,23 @@ class SmartlightController:
         self.settings = settings
         self._wake_event.set()  # Show the new colours or mode right away
 
+    def start_preview(self, scene: LightScene) -> None:
+        """Show this scene instead of the game's scene and elements for a while, to try it out."""
+        self.stop_demo()
+        self.preview_scene = scene
+        self._preview_ends_at = time.monotonic() + PREVIEW_DURATION
+        logger.info("Trying out scene %s", scene)
+        self._wake_event.set()
+
+    def stop_preview(self) -> None:
+        if self.preview_scene is not None:
+            logger.info("Stopped trying out a scene")
+        self.preview_scene = None
+        self._wake_event.set()
+
     def start_demo(self, elements: dict[Element, ElementLevel]) -> None:
         """Show these elements instead of the game's for a while, also when they're all inert."""
+        self.stop_preview()
         self.demo_elements = {element: level for element, level in elements.items() if level != ElementLevel.INERT}
         self._demo_ends_at = time.monotonic() + DEMO_DURATION
         logger.info("Demo of elements %s", self.demo_elements)
@@ -196,6 +226,8 @@ class SmartlightController:
             set_update_id(self.game_elements_update_id if self.demo_elements is None else None)
             if self.demo_elements is not None and time.monotonic() >= self._demo_ends_at:
                 self.stop_demo()
+            if self.preview_scene is not None and time.monotonic() >= self._preview_ends_at:
+                self.stop_preview()
 
             active_elements = self.active_elements
             element_colors = self._get_element_colors(active_elements)
@@ -224,6 +256,8 @@ class SmartlightController:
                 timeout = min(timeout, ANIMATION_INTERVAL)
             if self.demo_elements is not None:
                 timeout = min(timeout, self._demo_ends_at - time.monotonic())
+            if self.preview_scene is not None:
+                timeout = min(timeout, self._preview_ends_at - time.monotonic())
             self._wake_event.wait(timeout=max(timeout, 0.05))
             self._wake_event.clear()
 
