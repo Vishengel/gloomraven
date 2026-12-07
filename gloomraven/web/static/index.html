@@ -285,6 +285,52 @@
     </section>
   </div>
 
+  <div id="view-mood" class="view" hidden>
+    <section>
+      <h2>Light scenes</h2>
+      <p class="muted detail">
+        What the lights show while no element does. In combat the elements show over the scene. During a scenario's
+        intro and combat, its own scene is used instead, or else one that suits the surroundings its name suggests.
+      </p>
+      <div id="phase-scenes"></div>
+      <div class="link-row"><button id="reset-phase-scenes" class="link">Reset the phase scenes to the defaults</button></div>
+      <h3>Scenarios</h3>
+      <div id="scenario-now" class="muted detail"></div>
+      <div id="scenario-scenes"></div>
+      <div class="link-row"><button id="add-scenario-scene" class="link" hidden></button></div>
+      <div id="surroundings-toggle"></div>
+      <div id="scenes-message" class="muted detail" role="status"></div>
+      <!-- Sticks to the bottom while a scene is tried out on the lights -->
+      <div id="preview-bar" hidden>
+        <span id="preview-text"></span>
+        <button id="stop-preview" class="secondary">Stop</button>
+      </div>
+    </section>
+    <section>
+      <h2>Element colours</h2>
+      <div id="element-colors"></div>
+      <div id="element-colors-message" class="muted detail" role="status"></div>
+      <div class="link-row"><button id="reset-colors" class="link">Reset all colours to the defaults</button></div>
+    </section>
+    <section>
+      <h2>How the elements show</h2>
+      <div id="settings"></div>
+      <div id="settings-message" class="muted detail" role="status"></div>
+    </section>
+    <section>
+      <h2>Demo</h2>
+      <p class="muted detail">
+        Tap an element to make it strong, again for waning, and again to clear it. The selected lights show them
+        with the current settings, and go back to the game after 2 minutes.
+      </p>
+      <div id="demo-elements"></div>
+      <div class="link-row">
+        <button id="stop-demo" class="link" hidden>Stop the demo</button>
+        <span id="demo-status" class="muted detail" role="status"></span>
+      </div>
+    </section>
+  </div>
+
   <div id="view-setup" class="view" hidden>
     <section>
       <h2>Lights</h2>
@@ -330,49 +376,6 @@
       </div>
       <div id="music-message" class="muted detail" role="status"></div>
     </section>
-    <section>
-      <h2>Demo</h2>
-      <p class="muted detail">
-        Tap an element to make it strong, again for waning, and again to clear it. The selected lights show them
-        with the current settings, and go back to the game after 2 minutes.
-      </p>
-      <div id="demo-elements"></div>
-      <div class="link-row">
-        <button id="stop-demo" class="link" hidden>Stop the demo</button>
-        <span id="demo-status" class="muted detail" role="status"></span>
-      </div>
-    </section>
-    <section>
-      <h2>Settings</h2>
-      <div id="settings"></div>
-      <div id="settings-message" class="muted detail" role="status"></div>
-    </section>
-    <section>
-      <h2>Element colours</h2>
-      <div id="element-colors"></div>
-      <div id="element-colors-message" class="muted detail" role="status"></div>
-      <div class="link-row"><button id="reset-colors" class="link">Reset all colours to the defaults</button></div>
-    </section>
-    <section>
-      <h2>Light scenes</h2>
-      <p class="muted detail">
-        What the lights show while no element does. In combat the elements show over the scene. During a scenario's
-        intro and combat, its own scene is used instead, or else one that suits the surroundings its name suggests.
-      </p>
-      <div id="phase-scenes"></div>
-      <div class="link-row"><button id="reset-phase-scenes" class="link">Reset the phase scenes to the defaults</button></div>
-      <h3>Scenarios</h3>
-      <div id="scenario-now" class="muted detail"></div>
-      <div id="scenario-scenes"></div>
-      <div class="link-row"><button id="add-scenario-scene" class="link" hidden></button></div>
-      <div id="surroundings-toggle"></div>
-      <div id="scenes-message" class="muted detail" role="status"></div>
-      <!-- Sticks to the bottom while a scene is tried out on the lights -->
-      <div id="preview-bar" hidden>
-        <span id="preview-text"></span>
-        <button id="stop-preview" class="secondary">Stop</button>
-      </div>
-    </section>
     <!-- Only shown while the light selection has unsaved changes -->
     <div id="save-bar" hidden>
       <span id="save-bar-text"></span>
@@ -390,6 +393,10 @@
   <a href="#table" data-view="table">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/></svg>
     Table
+  </a>
+  <a href="#mood" data-view="mood">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/></svg>
+    Mood
   </a>
   <a href="#setup" data-view="setup">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>
@@ -1206,7 +1213,7 @@
   let currentView = "table";
 
   function showView() {
-    const view = location.hash === "#setup" ? "setup" : "table";
+    const view = ["#mood", "#setup"].includes(location.hash) ? location.hash.slice(1) : "table";
     if (currentView === "setup" && view !== "setup" && hasUnsavedLights() &&
         !confirm("The light selection has unsaved changes. Leave without saving?")) {
       history.replaceState(null, "", "#setup");
@@ -1215,6 +1222,7 @@
     if (view !== "setup" && hasUnsavedLights()) renderLights();  // Drop the changes that were left behind
     currentView = view;
     byId("view-table").hidden = view !== "table";
+    byId("view-mood").hidden = view !== "mood";
     byId("view-setup").hidden = view !== "setup";
     for (const link of document.querySelectorAll(".tabs a")) {
       if (link.dataset.view === view) link.setAttribute("aria-current", "page");
