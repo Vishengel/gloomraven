@@ -195,6 +195,31 @@
       cursor: pointer;
     }
 
+    /* Light scenes: one line each, that opens to edit the scene */
+    .scene { border-bottom: 1px solid rgb(255 255 255 / 0.04); }
+    .scene summary {
+      display: flex; align-items: center; gap: 10px; padding: 9px 0; cursor: pointer; list-style: none;
+    }
+    .scene summary::-webkit-details-marker { display: none; }
+    .scene summary::after { content: "›"; color: var(--muted); font-size: 1.2rem; transition: transform 0.2s; }
+    .scene[open] summary::after { transform: rotate(90deg); }
+    .swatch-dot {
+      width: 14px; height: 14px; flex: none; border-radius: 50%;
+      background: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 60%, transparent);
+    }
+    .scene.off .swatch-dot { background: none; border: 1px dashed var(--muted); box-shadow: none; }
+    .scene-name { flex: 1; min-width: 0; font: 600 0.95rem var(--serif); }
+    .scene.off .scene-name { color: var(--muted); }
+    .scene-meta { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+    .badge {
+      padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--bg); background: var(--bronze);
+    }
+    .color-row.scene-editor { grid-template-columns: 44px 1fr auto; padding: 0 0 12px 24px; }
+    .color-row.scene-editor .actions { grid-column: 1 / -1; }
+    .scene-editor .toggle { grid-column: 1 / -1; padding: 0; }
+    #scene-now { margin-top: 6px; }
+
     /* Demo: element buttons that go inert, strong, waning, inert when tapped */
     #demo-elements { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
     #demo-elements button { flex: none; }
@@ -238,6 +263,7 @@
       <div id="demo-banner" class="demo-banner detail" hidden></div>
       <div id="elements" class="muted">–</div>
       <div id="lights" class="muted detail"></div>
+      <div id="scene-now" class="status-line muted detail" hidden></div>
     </section>
   </div>
 
@@ -312,13 +338,16 @@
     <section>
       <h2>Light scenes</h2>
       <p class="muted detail">
-        What the lights show in each phase while no element does. In combat the elements show over the scene, and
-        the tint mode tints it. A scenario's own scene is used instead during its intro and combat.
+        What the lights show while no element does. In combat the elements show over the scene. During a scenario's
+        intro and combat, its own scene is used instead, or else one that suits the surroundings its name suggests.
       </p>
       <div id="phase-scenes"></div>
+      <div class="link-row"><button id="reset-phase-scenes" class="link">Reset the phase scenes to the defaults</button></div>
       <h3>Scenarios</h3>
+      <div id="scenario-now" class="muted detail"></div>
       <div id="scenario-scenes"></div>
       <div class="link-row"><button id="add-scenario-scene" class="link" hidden></button></div>
+      <div id="surroundings-toggle"></div>
       <div id="scenes-message" class="muted detail" role="status"></div>
     </section>
     <!-- Only shown while the light selection has unsaved changes -->
@@ -362,8 +391,12 @@
       (status.connected_to_x_haven ? "Connected to X-Haven at " : "Not connected to X-Haven at ") +
       status.x_haven_address;
 
+    const sceneKey = (shown) => (shown ? `${shown.source}:${shown.name}` : "");
+    const sceneChanged = sceneKey(lastStatus?.light_scene) !== sceneKey(status.light_scene);
     currentScenario = status.scenario;
-    if (settings) renderAddScenarioScene();
+    lastStatus = status;
+    renderSceneNow(status);
+    if (settings) sceneChanged ? renderScenes() : renderScenarioNow();  // Move the "Now" badge
     byId("scenario").textContent =
       status.scenario === null ? "No game state received yet" : `${status.scenario}, round ${status.round}`;
 
@@ -634,9 +667,9 @@
     ]);
   }
 
-  function settingToggle(key, field, value) {
+  function settingToggle(key, field, value, save = (checked) => saveSettings({ ...settings.values, [key]: checked })) {
     const checkbox = element("input", { type: "checkbox", checked: value });
-    checkbox.addEventListener("change", () => saveSettings({ ...settings.values, [key]: checkbox.checked }));
+    checkbox.addEventListener("change", () => save(checkbox.checked));
     return element("label", { className: "toggle" }, [
       checkbox,
       element("span", {}, [field.title, element("div", { className: "muted detail", textContent: field.description ?? "" })]),
@@ -763,7 +796,11 @@
   // Light scenes: one per phase, and per scenario for its intro and combat. See LightScenes in settings.py
 
   let currentScenario = null;  // The scenario on the table, from the status
-  const NEW_SCENE = { color: "#ffa04d", brightness: 60, effect: "steady" };
+  let lastStatus = null;
+  const NEW_SCENE = { color: "#ffa04d", brightness: 40, effect: "steady" };
+  const turnedOffScenes = {};  // A phase's scene from before it was turned off, to turn it on again as it was
+  const openScenes = new Set();  // The scenes being edited, kept open when the settings are rendered again
+  const SOURCE_TITLES = { scenario: "own scene", surroundings: "guessed from its name", phase: "phase scene" };
 
   function saveScene(kind, name, scene) {
     const scenes = { ...settings.values.light_scenes[kind] };
@@ -782,63 +819,132 @@
     return select;
   }
 
-  /** A scene to edit, or a button to add one. save(scene) saves it, or removes it when given null. */
-  function sceneRow(label, scene, save, removeLabel) {
-    const name = element("span", { className: "name", textContent: label });
-    if (!scene) {
-      const add = element("button", { className: "link", textContent: "Add a scene" });
-      add.addEventListener("click", () => save(NEW_SCENE));
-      return element("div", { className: "color-row" }, [
-        name,
-        element("span", { className: "placeholder muted detail", textContent: "The lights keep their own state" }),
-        element("div", { className: "actions" }, [add]),
-      ]);
-    }
-    const swatch = element("input", { type: "color", value: scene.color, title: `Colour of ${label}` });
-    swatch.setAttribute("aria-label", `Colour of ${label}`);
-    const output = element("output", { textContent: `${scene.brightness}%` });
-    const slider = element("input", { type: "range", min: 1, max: 100, value: scene.brightness });
-    slider.setAttribute("aria-label", `Brightness of ${label}`);
-    const effect = effectSelect(`Effect of ${label}`, scene.effect);
-    const current = () => ({ color: swatch.value, brightness: Number(slider.value), effect: effect.value });
-    swatch.addEventListener("change", () => save(current()));
-    slider.addEventListener("input", () => (output.textContent = `${slider.value}%`));
-    slider.addEventListener("change", () => save(current()));
-    effect.addEventListener("change", () => save(current()));
-    const copy = copyFromLight(`Copy the colour of ${label} from a light`, byId("scenes-message"),
-      (lightColor) => save({ ...lightColor, effect: effect.value }));
-    const remove = element("button", { className: "link", textContent: removeLabel });
-    remove.addEventListener("click", () => save(null));
-    const row = element("div", { className: "color-row" }, [
-      name, swatch, slider, output, element("div", { className: "actions" }, [effect, copy, remove]),
+  const effectTitle = (effect) => settings.json_schema.$defs.LightScene.properties.effect.option_titles[effect];
+  const describeScene = (scene) => `${effectTitle(scene.effect)}, ${scene.brightness}%`;
+
+  function isShown(source, name) {
+    const shown = lastStatus?.light_scene;
+    return Boolean(shown && shown.source === source && shown.name === name);
+  }
+
+  /**
+   * One line per scene, that opens to edit it. save(scene) saves it, or turns it off when given null.
+   * Scenarios are removed rather than turned off: without their own scene they fall back to another.
+   */
+  function sceneBlock({ key, label, scene, save, source, removable }) {
+    const details = element("details", { className: `scene${scene ? "" : " off"}`, open: openScenes.has(key) });
+    details.addEventListener("toggle", () => (details.open ? openScenes.add(key) : openScenes.delete(key)));
+    if (scene) details.style.setProperty("--c", scene.color);
+    const summary = element("summary", {}, [
+      element("span", { className: "swatch-dot" }),
+      element("span", { className: "scene-name", textContent: label }),
+      ...(isShown(source, label) ? [element("span", { className: "badge", textContent: "Now" })] : []),
+      element("span", { className: "scene-meta", textContent: scene ? describeScene(scene) : "Off" }),
     ]);
-    row.style.setProperty("--c", scene.color);
-    return row;
+
+    const editor = element("div", { className: "color-row scene-editor" });
+    if (!removable) {
+      const onOff = element("input", { type: "checkbox", checked: Boolean(scene) });
+      onOff.addEventListener("change", () => {
+        if (onOff.checked) return save(turnedOffScenes[key] ?? NEW_SCENE);
+        turnedOffScenes[key] = scene;
+        return save(null);
+      });
+      editor.append(element("label", { className: "toggle" }, [onOff, element("span", {}, [
+        "Scene on", element("span", { className: "muted detail" }, [scene ? "" : " (the lights keep their own state)"]),
+      ])]));
+    }
+    if (scene) {
+      const swatch = element("input", { type: "color", value: scene.color, title: `Colour of ${label}` });
+      swatch.setAttribute("aria-label", `Colour of ${label}`);
+      const output = element("output", { textContent: `${scene.brightness}%` });
+      const slider = element("input", { type: "range", min: 1, max: 100, value: scene.brightness });
+      slider.setAttribute("aria-label", `Brightness of ${label}`);
+      const effect = effectSelect(`Effect of ${label}`, scene.effect);
+      const current = () => ({ color: swatch.value, brightness: Number(slider.value), effect: effect.value });
+      swatch.addEventListener("input", () => details.style.setProperty("--c", swatch.value));
+      swatch.addEventListener("change", () => save(current()));
+      slider.addEventListener("input", () => (output.textContent = `${slider.value}%`));
+      slider.addEventListener("change", () => save(current()));
+      effect.addEventListener("change", () => save(current()));
+      const copy = copyFromLight(`Copy the colour of ${label} from a light`, byId("scenes-message"),
+        (lightColor) => save({ ...lightColor, effect: effect.value }));
+      const actions = [effect, copy];
+      if (removable) {
+        const remove = element("button", { className: "link", textContent: "Remove" });
+        remove.addEventListener("click", () => save(null));
+        actions.push(remove);
+      }
+      editor.append(swatch, slider, output, element("div", { className: "actions" }, actions));
+    }
+    details.append(summary, editor);
+    return details;
   }
 
   function renderScenes() {
     const { phase_scenes, scenario_scenes } = settings.values.light_scenes;
-    byId("phase-scenes").replaceChildren(...phases.map(({ phase, title }) =>
-      sceneRow(title, phase_scenes[phase], (scene) => saveScene("phase_scenes", phase, scene), "No scene")));
+    byId("phase-scenes").replaceChildren(...phases.map(({ phase, title }) => sceneBlock({
+      key: `phase:${phase}`, label: title, scene: phase_scenes[phase], source: "phase",
+      save: (scene) => saveScene("phase_scenes", phase, scene),
+    })));
     const scenarios = Object.keys(scenario_scenes).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    byId("scenario-scenes").replaceChildren(...scenarios.map((scenario) =>
-      sceneRow(scenario, scenario_scenes[scenario], (scene) => saveScene("scenario_scenes", scenario, scene), "Remove")));
-    if (!scenarios.length) {
-      byId("scenario-scenes").replaceChildren(element("p", { className: "muted detail", textContent:
-        "No scenario has its own scene yet. Start one in X-Haven to give it one here." }));
-    }
-    renderAddScenarioScene();
+    byId("scenario-scenes").replaceChildren(...scenarios.map((scenario) => sceneBlock({
+      key: `scenario:${scenario}`, label: scenario, scene: scenario_scenes[scenario], source: "scenario",
+      removable: true, save: (scene) => saveScene("scenario_scenes", scenario, scene),
+    })));
+    const field = settings.json_schema.$defs.LightScenes.properties.scenario_surroundings;
+    byId("surroundings-toggle").replaceChildren(settingToggle("scenario_surroundings", field,
+      settings.values.light_scenes.scenario_surroundings, (checked) => saveSettings({
+        ...settings.values, light_scenes: { ...settings.values.light_scenes, scenario_surroundings: checked },
+      })));
+    renderScenarioNow();
   }
 
-  function renderAddScenarioScene() {
+  /** The scenario on the table and its scene, with a button to give it its own. */
+  function renderScenarioNow() {
     const button = byId("add-scenario-scene");
-    button.hidden = !currentScenario || currentScenario in settings.values.light_scenes.scenario_scenes;
+    const hasOwn = Boolean(currentScenario) && currentScenario in settings.values.light_scenes.scenario_scenes;
+    button.hidden = !currentScenario || hasOwn;
     button.textContent = `Give ${currentScenario} its own scene`;
+    const shown = lastStatus?.light_scene;
+    byId("scenario-now").textContent = !currentScenario
+      ? "No scenario on the table yet. Start one in X-Haven to give it its own scene."
+      : hasOwn
+        ? `On the table: ${currentScenario}.`
+        : shown?.source === "surroundings"
+          ? `On the table: ${currentScenario}, lit as ${shown.name.toLowerCase()} (guessed from its name).`
+          : `On the table: ${currentScenario}.`;
   }
 
-  // Starts from the combat scene, which is the one it replaces for most of the scenario
-  byId("add-scenario-scene").addEventListener("click", () => saveScene("scenario_scenes", currentScenario,
-    settings.values.light_scenes.phase_scenes.scenario_combat ?? NEW_SCENE));
+  // Starts from the scene it shows now, so a guess from its name can be fine-tuned
+  byId("add-scenario-scene").addEventListener("click", () => {
+    const shown = lastStatus?.light_scene;
+    const start = shown && shown.source !== "phase"
+      ? shown.scene
+      : settings.values.light_scenes.phase_scenes.scenario_combat ?? NEW_SCENE;
+    openScenes.add(`scenario:${currentScenario}`);
+    saveScene("scenario_scenes", currentScenario, start);
+  });
+
+  // Leaving phase_scenes out makes the server fill in its defaults
+  byId("reset-phase-scenes").addEventListener("click", () => {
+    const { phase_scenes, ...lightScenes } = settings.values.light_scenes;
+    saveSettings({ ...settings.values, light_scenes: lightScenes });
+  });
+
+  /** On the table: the scene the lights show while no element does. */
+  function renderSceneNow(status) {
+    const line = byId("scene-now");
+    const shown = status.light_scene;
+    line.hidden = status.n_controlled_lights === 0;
+    if (!shown) {
+      line.replaceChildren("No scene: the lights keep their own state");
+      return;
+    }
+    const dot = element("span", { className: "swatch-dot" });
+    dot.style.setProperty("--c", shown.scene.color);
+    line.replaceChildren(dot, `Scene: ${shown.name}, ${SOURCE_TITLES[shown.source]}`);
+  }
 
   async function callSettingsApi(method, values) {
     try {
