@@ -1,4 +1,6 @@
 import logging
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from threading import Lock
 
@@ -6,10 +8,11 @@ from pydantic import BaseModel, Field, ValidationError
 
 from gloomraven.config import PROJECT_ROOT_PATH, BaseConfig
 from gloomraven.data_model.element_state import Element
-from gloomraven.game_phase import GamePhase
+from gloomraven.game_phase import GAME_PHASE_TITLES, GamePhase
 from gloomraven.smartlight_control.light_color import LightColor
 from gloomraven.smartlight_control.light_effects import LightEffect
 from gloomraven.smartlight_control.light_modes import LightMode
+from gloomraven.smartlight_control.surroundings import SURROUNDINGS_LIGHTS, Surroundings, guess_surroundings
 from gloomraven.util import write_text_atomically
 
 logger = logging.getLogger(__name__)
@@ -62,6 +65,26 @@ class LightScene(ElementColor):
     )
 
 
+class SceneSource(StrEnum):
+    """Where the scene that shows comes from, in the order they are tried."""
+
+    SCENARIO = "scenario"  # The scenario's own scene
+    SURROUNDINGS = "surroundings"  # The scene of the surroundings that the scenario's name suggests
+    PHASE = "phase"  # The phase's scene
+
+
+@dataclass(frozen=True)
+class ChosenScene:
+    scene: LightScene
+    source: SceneSource
+    name: str  # The scenario, surroundings or phase whose scene it is
+
+
+def get_surroundings_scene(surroundings: Surroundings) -> LightScene:
+    light = SURROUNDINGS_LIGHTS[surroundings]
+    return LightScene(color=light.color, brightness=light.brightness, effect=light.effect)
+
+
 # The phases in which a scenario's own scene is used instead of the phase's
 SCENARIO_PHASES = frozenset({GamePhase.SCENARIO_INTRO, GamePhase.SCENARIO_COMBAT})
 
@@ -86,14 +109,30 @@ class LightScenes(BaseModel):
     phase_scenes: dict[GamePhase, LightScene] = Field(default_factory=_get_default_phase_scenes)
     # By X-Haven scenario name, e.g. "#1 Black Barrow". Used instead of the phase's scene in SCENARIO_PHASES
     scenario_scenes: dict[str, LightScene] = Field(default_factory=dict)
+    # Without its own scene, a scenario gets the scene of the surroundings its name suggests, see guess_surroundings
+    scenario_surroundings: bool = True
 
-    def get_scene(self, game_phase: GamePhase | None, scenario: str | None) -> LightScene | None:
-        """Pick the scene to show: the scenario's own during a scenario, else the phase's, else none."""
+    def get_scene(self, game_phase: GamePhase | None, scenario: str | None) -> ChosenScene | None:
+        """
+        Pick the scene to show, or None to leave the lights their own state.
+
+        During a scenario that is the scenario's own scene, else that of its surroundings. Otherwise, or when neither
+        exists, it is the phase's.
+        """
         if game_phase is None:
             return None
-        if game_phase in SCENARIO_PHASES and scenario is not None and scenario in self.scenario_scenes:
-            return self.scenario_scenes[scenario]
-        return self.phase_scenes.get(game_phase)
+        if game_phase in SCENARIO_PHASES and scenario is not None:
+            if scenario in self.scenario_scenes:
+                return ChosenScene(self.scenario_scenes[scenario], SceneSource.SCENARIO, scenario)
+            if self.scenario_surroundings and (surroundings := guess_surroundings(scenario)):
+                return ChosenScene(
+                    get_surroundings_scene(surroundings),
+                    SceneSource.SURROUNDINGS,
+                    SURROUNDINGS_LIGHTS[surroundings].title,
+                )
+        if game_phase in self.phase_scenes:
+            return ChosenScene(self.phase_scenes[game_phase], SceneSource.PHASE, GAME_PHASE_TITLES[game_phase])
+        return None
 
 
 class MusicSettings(BaseModel):
