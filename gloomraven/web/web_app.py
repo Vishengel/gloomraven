@@ -16,9 +16,13 @@ from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_reader import read_log_records
 from gloomraven.music.music_player import MusicPlayer
 from gloomraven.music.spotify_client import SpotifyError, SpotifyNotAuthorizedError, SpotifyPlaylist
-from gloomraven.settings import Settings, SettingsStore
+from gloomraven.settings import ElementColor, Settings, SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
-from gloomraven.smartlight_control.smartlight_clients.smartlight_client import AvailableLight
+from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
+    AvailableLight,
+    LightReadError,
+    UnknownLightError,
+)
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import SupportedBrands
 from gloomraven.smartlight_control.smartlight_controller import SmartlightController
 from gloomraven.web.config import CONFIG
@@ -212,6 +216,19 @@ def create_app(
     @app.post("/api/lights/pulse", status_code=204)
     def pulse_lights(request: PulseRequest) -> None:
         _get_controller(manager).pulse_lights(request.light_keys)
+
+    @app.get("/api/lights/color")
+    def read_light_color(key: str) -> ElementColor:
+        """Read the colour a light shows now, in the form of a colour setting, so it can be copied into one."""
+        try:
+            color = _get_controller(manager).read_light_color(key)
+        except UnknownLightError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except LightReadError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        if color.is_off:
+            raise HTTPException(status_code=409, detail="That light is off, so it has no colour to copy")
+        return ElementColor(color=color.to_hex(), brightness=color.brightness)
 
     @app.get("/api/settings")
     def get_settings() -> SettingsResponse:

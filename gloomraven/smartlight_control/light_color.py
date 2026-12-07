@@ -42,6 +42,10 @@ class LightColor:
     def rgb(self) -> tuple[int, int, int]:
         return self.red, self.green, self.blue
 
+    def to_hex(self) -> str:
+        """Give the colour without its brightness, like #ff8800, as the web UI's colour picker takes it."""
+        return f"#{self.red:02x}{self.green:02x}{self.blue:02x}"
+
     def with_brightness(self, brightness: int) -> "LightColor":
         return LightColor(self.red, self.green, self.blue, min(max(brightness, 0), 100))
 

@@ -7,7 +7,9 @@ from phue import Bridge, PhueException
 from gloomraven.smartlight_control.light_color import WARM_WHITE_KELVIN, LightColor
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     AvailableLight,
+    LightReadError,
     SmartlightClient,
+    UnknownLightError,
 )
 
 logger = logging.getLogger(__name__)
@@ -76,6 +78,15 @@ class PhilipsHueClient(SmartlightClient):
             logger.warning("Could not read the state of the Hue lights, they won't be restored: %r", exc)
             return {}
         return {light_id: all_lights[str(light_id)]["state"] for light_id in light_ids if str(light_id) in all_lights}
+
+    def _read_light_state(self, light_key: str) -> dict[str, Any]:
+        try:
+            name_to_light = self.bridge.get_light_objects("name")
+            if light_key not in name_to_light:
+                raise UnknownLightError(f"No Hue light found named {light_key}")
+            return self.bridge.get_light(name_to_light[light_key].light_id)["state"]
+        except (PhueException, OSError, KeyError) as exc:
+            raise LightReadError(f"Could not read the state of Hue light {light_key}: {exc!r}") from exc
 
     def _set_light_states(self, light_states: dict[int, dict[str, Any]], transition_speed: int | None = None) -> None:
         for light_id, state in light_states.items():
