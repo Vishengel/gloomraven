@@ -11,6 +11,8 @@ from gloomraven.music.config import CONFIG
 from gloomraven.music.playlist_tags import is_gloomraven_playlist, read_tags, write_tags
 
 logger = logging.getLogger(__name__)
+# spotipy logs each request with its headers and body at DEBUG, so the client secret and tokens
+logging.getLogger("spotipy").setLevel(logging.INFO)
 
 
 class SpotifyError(Exception):
