@@ -8,6 +8,7 @@ from gloomraven.config import PROJECT_ROOT_PATH, BaseConfig
 from gloomraven.data_model.element_state import Element
 from gloomraven.game_phase import GamePhase
 from gloomraven.smartlight_control.light_color import LightColor
+from gloomraven.smartlight_control.light_effects import LightEffect
 from gloomraven.smartlight_control.light_modes import LightMode
 from gloomraven.util import write_text_atomically
 
@@ -41,6 +42,41 @@ class ElementColors(BaseModel):
     def get_light_color(self, element: Element) -> LightColor:
         element_color: ElementColor = getattr(self, element.name.lower())
         return element_color.to_light_color()
+
+
+class LightScene(ElementColor):
+    """What the lights show while no element does: a colour, and an effect that moves its brightness."""
+
+    effect: LightEffect = LightEffect.STEADY
+
+
+# The phases in which a scenario's own scene is used instead of the phase's
+SCENARIO_PHASES = frozenset({GamePhase.SCENARIO_INTRO, GamePhase.SCENARIO_COMBAT})
+
+
+class LightScenes(BaseModel):
+    # In a phase without a scene, the lights keep their own state
+    phase_scenes: dict[GamePhase, LightScene] = Field(
+        default_factory=lambda: {
+            GamePhase.TOWN: LightScene(color="#ffa04d", brightness=70),  # A warm inn
+            GamePhase.CITY_EVENT: LightScene(color="#ffb45c", brightness=60, effect=LightEffect.BREATHE),
+            GamePhase.ROAD_EVENT: LightScene(color="#8fb36b", brightness=50, effect=LightEffect.SHIMMER),  # Forest
+            GamePhase.SCENARIO_INTRO: LightScene(color="#7a5cff", brightness=40, effect=LightEffect.BREATHE),
+            # Torchlight, under the elements
+            GamePhase.SCENARIO_COMBAT: LightScene(color="#ff7a2e", brightness=45, effect=LightEffect.SHIMMER),
+            GamePhase.WRAP_UP: LightScene(color="#ffd08a", brightness=60),
+        }
+    )
+    # By X-Haven scenario name, e.g. "#1 Black Barrow". Used instead of the phase's scene in SCENARIO_PHASES
+    scenario_scenes: dict[str, LightScene] = Field(default_factory=dict)
+
+    def get_scene(self, game_phase: GamePhase | None, scenario: str | None) -> LightScene | None:
+        """Pick the scene to show: the scenario's own during a scenario, else the phase's, else none."""
+        if game_phase is None:
+            return None
+        if game_phase in SCENARIO_PHASES and scenario is not None and scenario in self.scenario_scenes:
+            return self.scenario_scenes[scenario]
+        return self.phase_scenes.get(game_phase)
 
 
 class MusicSettings(BaseModel):
@@ -106,6 +142,7 @@ class Settings(BaseModel):
         description="Fire flickers and dark breathes. This sends a lot more to the bulbs",
     )
     element_colors: ElementColors = Field(default_factory=ElementColors, title="Element colours")
+    light_scenes: LightScenes = Field(default_factory=LightScenes, title="Light scenes")
     music: MusicSettings = Field(default_factory=MusicSettings, title="Music")
 
 

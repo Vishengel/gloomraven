@@ -10,8 +10,9 @@ from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
 from gloomraven.log_config import get_update_id, set_update_id
-from gloomraven.settings import Settings
+from gloomraven.settings import LightScene, Settings
 from gloomraven.smartlight_control.light_color import LightColor
+from gloomraven.smartlight_control.light_effects import LightEffect, apply_effect
 from gloomraven.smartlight_control.light_modes import (
     LightFrame,
     animate_elements,
@@ -35,7 +36,10 @@ ELEMENT_PHASES = frozenset({GamePhase.SCENARIO_COMBAT})
 
 class SmartlightController:
     """
-    Show the active elements on the smartlights, in the light mode from the settings.
+    Show the scene of the phase or scenario on the smartlights, and the active elements over it.
+
+    The elements take the lights in the light mode from the settings. The scene shows while no element does, and is
+    the colour the tint mode tints. Without a scene the lights keep their own state.
 
     Use it as a context manager: the lights' state is saved on entry and restored on exit, also when the program
     exits through an exception or Ctrl+C.
@@ -52,6 +56,7 @@ class SmartlightController:
         self.game_elements_update_id: str | None = None  # The X-Haven update that set game_elements
         # None until a phase is picked in the web UI. The lights then follow the elements, as before there were phases
         self.game_phase: GamePhase | None = None
+        self.scenario: str | None = None  # The X-Haven scenario on the table, e.g. "#1 Black Barrow"
         # Elements set from the web UI to try the settings out. Shown instead of the game's while not None
         self.demo_elements: dict[Element, ElementLevel] | None = None
         self._demo_ends_at = 0.0  # time.monotonic()
@@ -93,12 +98,21 @@ class SmartlightController:
         return self.game_elements if self.follows_game_elements else {}
 
     @property
+    def scene(self) -> LightScene | None:
+        """The scene of the scenario or the phase, see `LightScenes.get_scene`."""
+        return self.settings.light_scenes.get_scene(self.game_phase, self.scenario)
+
+    @property
     def demo_seconds_left(self) -> int | None:
         if self.demo_elements is None:
             return None
         return max(0, math.ceil(self._demo_ends_at - time.monotonic()))
 
     def update(self, game_state: GameState):
+        if game_state.scenario != self.scenario:
+            logger.debug("Scenario is now %s", game_state.scenario)
+            self.scenario = game_state.scenario
+            self._wake_event.set()  # Show its scene right away
         game_elements = {
             element: element_level
             for element, element_level in game_state.element_state.items()
@@ -197,11 +211,8 @@ class SmartlightController:
                 self._cycle_index += 1
                 self._next_turn_at = now + self.settings.element_cycle_interval
 
-            frame = self._build_frame(element_colors)
-            animate = self.settings.living_elements and is_animated(frame)
-            if animate:
-                frame = animate_elements(frame, now)
-            self._show_colors({light_id: color for light_id, (_, color) in frame.items()})
+            colors, animate = self._build_colors(element_colors, self.scene, now)
+            self._show_colors(colors)
 
             timeout = self._next_turn_at - time.monotonic()
             if animate:
@@ -221,13 +232,36 @@ class SmartlightController:
         self._cycle_index = new_positions[0] if new_positions else 0
         self._next_turn_at = time.monotonic() + self.settings.element_cycle_interval
 
-    def _build_frame(self, element_colors: list[tuple[Element, LightColor]]) -> LightFrame:
+    def _build_colors(
+        self, element_colors: list[tuple[Element, LightColor]], scene: LightScene | None, now: float
+    ) -> tuple[dict[int, LightColor], bool]:
+        """Decide the colour of each light at this moment, and whether it moves so has to be sent again soon."""
+        if not element_colors:
+            if scene is None:
+                return {}, False
+            scene_color = scene.to_light_color()
+            colors = {light_id: apply_effect(scene.effect, scene_color, now, light_id) for light_id in self.light_ids}
+            return colors, scene.effect != LightEffect.STEADY
+
+        frame = self._build_frame(element_colors, scene)
+        animate = self.settings.living_elements and is_animated(frame)
+        if animate:
+            frame = animate_elements(frame, now)
+        return {light_id: color for light_id, (_, color) in frame.items()}, animate
+
+    def _build_frame(self, element_colors: list[tuple[Element, LightColor]], scene: LightScene | None) -> LightFrame:
+        # The tint mode tints the scene, or else the colour the lights had of their own
+        base_colors = (
+            dict.fromkeys(self.light_ids, scene.to_light_color())
+            if scene
+            else self.smartlight_client.get_saved_colors()
+        )
         return build_light_frame(
             mode=self.settings.light_mode,
             light_ids=self.light_ids,
             element_colors=element_colors,
             cycle_index=self._cycle_index,
-            base_colors=self.smartlight_client.get_saved_colors(),
+            base_colors=base_colors,
             tint_strength=self.settings.tint_strength / 100,
         )
 
