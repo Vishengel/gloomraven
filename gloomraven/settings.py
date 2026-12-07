@@ -30,14 +30,15 @@ class ElementColor(BaseModel):
         return LightColor.from_hex(self.color, self.brightness)
 
 
-# One field per element, so the saved settings read {"fire": ...} instead of the element numbers
+# One field per element, so the saved settings read {"fire": ...} instead of the element numbers. The defaults are
+# immersive but easy on the eyes: no fully saturated colour at full brightness
 class ElementColors(BaseModel):
-    fire: ElementColor = ElementColor(color="#ff0000", brightness=100)
-    ice: ElementColor = ElementColor(color="#4c00ff", brightness=100)
-    air: ElementColor = ElementColor(color="#0055ff", brightness=100)
-    earth: ElementColor = ElementColor(color="#00ff00", brightness=100)
-    light: ElementColor = ElementColor(color="#deff36", brightness=100)
-    dark: ElementColor = ElementColor(color="#9500ff", brightness=39)
+    fire: ElementColor = ElementColor(color="#ff6a2a", brightness=80)  # Embers
+    ice: ElementColor = ElementColor(color="#7fd8ff", brightness=75)
+    air: ElementColor = ElementColor(color="#cfe8f0", brightness=70)  # A pale silvery blue
+    earth: ElementColor = ElementColor(color="#4caf3a", brightness=75)  # Moss
+    light: ElementColor = ElementColor(color="#ffd23f", brightness=80)  # Warm gold
+    dark: ElementColor = ElementColor(color="#7b3cff", brightness=45)
 
     def get_light_color(self, element: Element) -> LightColor:
         element_color: ElementColor = getattr(self, element.name.lower())
@@ -65,19 +66,24 @@ class LightScene(ElementColor):
 SCENARIO_PHASES = frozenset({GamePhase.SCENARIO_INTRO, GamePhase.SCENARIO_COMBAT})
 
 
+def _get_default_phase_scenes() -> dict[GamePhase, LightScene]:
+    """Subtle scenes, at 30-50% so the elements stand out over them. Setup keeps the lights' own state."""
+    return {
+        GamePhase.TOWN: LightScene(color="#ffa04d", brightness=50),  # A warm inn
+        # Lanterns in the streets at night
+        GamePhase.CITY_EVENT: LightScene(color="#6f8fc7", brightness=40, effect=LightEffect.BREATHE),
+        GamePhase.ROAD_EVENT: LightScene(color="#8fb36b", brightness=40, effect=LightEffect.SHIMMER),  # Forest
+        # Candlelight to read the introduction by
+        GamePhase.SCENARIO_INTRO: LightScene(color="#ffb060", brightness=30, effect=LightEffect.BREATHE),
+        # Torchlight, under the elements
+        GamePhase.SCENARIO_COMBAT: LightScene(color="#ff7a2e", brightness=35, effect=LightEffect.SHIMMER),
+        GamePhase.WRAP_UP: LightScene(color="#ffd08a", brightness=50),
+    }
+
+
 class LightScenes(BaseModel):
     # In a phase without a scene, the lights keep their own state
-    phase_scenes: dict[GamePhase, LightScene] = Field(
-        default_factory=lambda: {
-            GamePhase.TOWN: LightScene(color="#ffa04d", brightness=70),  # A warm inn
-            GamePhase.CITY_EVENT: LightScene(color="#ffb45c", brightness=60, effect=LightEffect.BREATHE),
-            GamePhase.ROAD_EVENT: LightScene(color="#8fb36b", brightness=50, effect=LightEffect.SHIMMER),  # Forest
-            GamePhase.SCENARIO_INTRO: LightScene(color="#7a5cff", brightness=40, effect=LightEffect.BREATHE),
-            # Torchlight, under the elements
-            GamePhase.SCENARIO_COMBAT: LightScene(color="#ff7a2e", brightness=45, effect=LightEffect.SHIMMER),
-            GamePhase.WRAP_UP: LightScene(color="#ffd08a", brightness=60),
-        }
-    )
+    phase_scenes: dict[GamePhase, LightScene] = Field(default_factory=_get_default_phase_scenes)
     # By X-Haven scenario name, e.g. "#1 Black Barrow". Used instead of the phase's scene in SCENARIO_PHASES
     scenario_scenes: dict[str, LightScene] = Field(default_factory=dict)
 

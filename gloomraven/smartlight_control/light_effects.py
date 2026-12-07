@@ -4,11 +4,11 @@ from enum import StrEnum
 
 from gloomraven.smartlight_control.light_color import LightColor
 
-FLICKER_DEPTH = 0.35  # Fraction of the brightness that a flicker can take away
+FLICKER_DEPTH = 0.25  # Fraction of the brightness that a flicker can take away
 BREATH_PERIOD = 6.0  # Seconds to breathe in and out once
-BREATH_DEPTH = 0.45  # Fraction of the brightness that is breathed away at the dimmest
+BREATH_DEPTH = 0.25  # Fraction of the brightness that is breathed away at the dimmest
 SHIMMER_PERIOD = 9.0  # Seconds for one light to drift down and up again
-SHIMMER_DEPTH = 0.3  # Fraction of the brightness that a shimmer can take away
+SHIMMER_DEPTH = 0.2  # Fraction of the brightness that a shimmer can take away
 SHIMMER_PHASE_STEP = 2.4  # Radians between neighbouring lights, so they never drift in step
 
 
