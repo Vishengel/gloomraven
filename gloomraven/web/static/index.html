@@ -38,10 +38,12 @@
     header { display: flex; align-items: center; gap: 12px; padding: 4px 2px 0; }
     header svg { width: 48px; height: 48px; flex: none; fill: var(--bronze); }
     h1 { margin: 0; font: 600 1.7rem/1.1 var(--serif); letter-spacing: 0.04em; color: var(--bronze); }
-    .element-rule {
-      height: 2px; border-radius: 2px; opacity: 0.7;
-      background: linear-gradient(90deg, var(--fire), var(--light), var(--earth), var(--air), var(--ice), var(--dark));
-    }
+    /* A divider like the rule in an old book: bronze lines fading out from an ornament */
+    .divider { display: flex; align-items: center; gap: 10px; color: var(--bronze); }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; }
+    .divider::before { background: linear-gradient(90deg, transparent, var(--bronze-dim)); }
+    .divider::after { background: linear-gradient(90deg, var(--bronze-dim), transparent); }
+    .divider svg { width: 44px; height: 12px; flex: none; fill: currentColor; }
 
     section {
       padding: 14px 16px; border-radius: 12px;
@@ -202,7 +204,14 @@
     </svg>
     <h1>Gloomraven</h1>
   </header>
-  <div class="element-rule"></div>
+  <div class="divider" aria-hidden="true">
+    <svg viewBox="0 0 44 12">
+      <path d="M22 0 28 6 22 12 16 6Z"/>
+      <path d="M22 3.5 24.5 6 22 8.5 19.5 6Z" fill="var(--bg)"/>
+      <circle cx="9" cy="6" r="1.6"/><circle cx="35" cy="6" r="1.6"/>
+      <circle cx="2" cy="6" r="1"/><circle cx="42" cy="6" r="1"/>
+    </svg>
+  </div>
 
   <div id="view-table" class="view">
     <section>
