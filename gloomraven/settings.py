@@ -47,7 +47,18 @@ class ElementColors(BaseModel):
 class LightScene(ElementColor):
     """What the lights show while no element does: a colour, and an effect that moves its brightness."""
 
-    effect: LightEffect = LightEffect.STEADY
+    effect: LightEffect = Field(
+        default=LightEffect.STEADY,
+        title="Effect",
+        json_schema_extra={
+            "option_titles": {
+                LightEffect.STEADY: "Steady",
+                LightEffect.FLICKER: "Flicker",
+                LightEffect.BREATHE: "Breathe",
+                LightEffect.SHIMMER: "Shimmer",
+            },
+        },
+    )
 
 
 # The phases in which a scenario's own scene is used instead of the phase's
