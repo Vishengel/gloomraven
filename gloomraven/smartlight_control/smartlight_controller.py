@@ -10,7 +10,7 @@ from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
 from gloomraven.log_config import get_update_id, set_update_id
-from gloomraven.settings import ChosenScene, LightScene, SceneSource, Settings
+from gloomraven.settings import LightScene, Settings
 from gloomraven.smartlight_control.light_color import LightColor
 from gloomraven.smartlight_control.light_effects import LightEffect, apply_effect
 from gloomraven.smartlight_control.light_modes import (
@@ -20,6 +20,7 @@ from gloomraven.smartlight_control.light_modes import (
     build_light_frame,
     is_animated,
 )
+from gloomraven.smartlight_control.scenes import ChosenScene, SceneSource, choose_scene
 from gloomraven.smartlight_control.smartlight_clients.config import CONFIG
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     SmartlightClient,
@@ -110,11 +111,11 @@ class SmartlightController:
 
     @property
     def chosen_scene(self) -> ChosenScene | None:
-        """The scene being tried out, else that of the scenario or the phase, see `LightScenes.get_scene`."""
+        """The scene being tried out, else that of the scenario or the phase, see `choose_scene`."""
         preview_scene = self.preview_scene
         if preview_scene is not None:
             return ChosenScene(preview_scene, SceneSource.PREVIEW, "Trying out a scene")
-        return self.settings.light_scenes.get_scene(self.game_phase, self.scenario)
+        return choose_scene(self.settings.light_scenes, self.game_phase, self.scenario)
 
     @property
     def scene(self) -> LightScene | None:
