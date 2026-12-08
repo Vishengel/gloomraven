@@ -34,8 +34,10 @@
       /* Garamond is small for its size, so 18px reads like 16px of a sans */
       font: 18px/1.4 var(--serif);
       /* The room glows in the colour of the strongest active element */
+      /* A faint grain, like old leather, under the glow */
       background:
         radial-gradient(ellipse 90% 45% at 50% 0%, color-mix(in srgb, var(--glow) 22%, transparent), transparent 70%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.9 0 0 0 0 0.75 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
         radial-gradient(ellipse 120% 80% at 50% 50%, #17131a, var(--bg));
       background-attachment: fixed;
     }
@@ -54,11 +56,24 @@
     .divider::after { background: linear-gradient(90deg, var(--bronze-dim), transparent); }
     .divider svg { width: 44px; height: 12px; flex: none; fill: currentColor; }
 
+    /* Cards like the pages of a tome: a thin inner bronze rule with corner brackets */
     section {
-      padding: 14px 16px; border-radius: 12px;
+      position: relative; padding: 16px 18px; border-radius: 4px;
       background: linear-gradient(180deg, #1d1920, var(--card));
       border: 1px solid var(--card-edge);
       box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 8px 24px rgb(0 0 0 / 0.35);
+    }
+    section::before, section::after { content: ""; position: absolute; pointer-events: none; }
+    section::before { inset: 4px; border: 1px solid rgb(195 154 91 / 0.14); border-radius: 2px; }
+    section::after {
+      --corner: linear-gradient(var(--bronze-dim), var(--bronze-dim));
+      inset: 2px;
+      background:
+        var(--corner) top left / 12px 1px, var(--corner) top left / 1px 12px,
+        var(--corner) top right / 12px 1px, var(--corner) top right / 1px 12px,
+        var(--corner) bottom left / 12px 1px, var(--corner) bottom left / 1px 12px,
+        var(--corner) bottom right / 12px 1px, var(--corner) bottom right / 1px 12px;
+      background-repeat: no-repeat;
     }
     h2 {
       margin: 0 0 8px; display: flex; align-items: center; gap: 8px;
@@ -109,7 +124,7 @@
     .buttons { display: flex; gap: 8px; }
     [hidden] { display: none !important; }
     button {
-      flex: 1; padding: 10px; border-radius: 8px; cursor: pointer;
+      flex: 1; padding: 10px; border-radius: 4px; cursor: pointer;
       font: 600 0.95rem var(--serif); letter-spacing: 0.04em;
       border: 1px solid #d8b67a; color: #1a130b; background: linear-gradient(180deg, #d6b273, #a9824a);
     }
@@ -162,7 +177,7 @@
     /* Unsaved light selection: sticks to the bottom of the screen, above the tab bar */
     #save-bar {
       position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 1;
-      display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px;
+      display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 4px;
       background: #241d16; border: 1px solid var(--bronze-dim); box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
     }
     #save-bar-text { flex: 1; color: var(--bronze); font-weight: 600; }
@@ -171,7 +186,7 @@
     #preview-bar {
       position: fixed; z-index: 2; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom));
       max-width: 448px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 10px 12px;
-      border-radius: 12px; background: #241d16; border: 1px solid var(--bronze-dim);
+      border-radius: 4px; background: #241d16; border: 1px solid var(--bronze-dim);
       box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
     }
     #preview-bar[hidden] { display: none; }
