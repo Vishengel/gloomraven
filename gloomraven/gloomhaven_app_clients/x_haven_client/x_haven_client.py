@@ -12,10 +12,10 @@ logger = logging.getLogger(__name__)
 
 class StateMessage(BaseModel):
     # Envelope X-Haven uses for state updates since app v1.14 (protocol version 1)
-    index: int = Field(alias="i")
+    index: int = Field(alias="i")  # -1 while no game is loaded
     description: str = Field(alias="d")  # Of the change, e.g. "Infuse fire"
     event: GameEvent = Field(alias="e")
-    game_state: str = Field(alias="s")  # The game state as a JSON string
+    game_state: str = Field(alias="s")  # The game state as a JSON string, empty while no game is loaded
 
 
 class XHavenClient:
@@ -77,8 +77,11 @@ class XHavenClient:
             logger.error("Could not process game state: %s", exc)
         return None
 
-    def _process_game_state(self, message: str) -> GameState:
+    def _process_game_state(self, message: str) -> GameState | None:
         state_message = StateMessage.model_validate_json(message)
+        if not state_message.game_state:
+            logger.info("The X-Haven server has no game loaded")
+            return None
         game_state = GameState.model_validate_json(state_message.game_state)
         logger.debug("Full game state: %s", game_state)
         return game_state
