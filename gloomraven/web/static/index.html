@@ -162,10 +162,16 @@
     #preview-bar button { flex: none; padding: 8px 16px; }
 
     /* Game phases: a button per phase, the current one lit */
-    #phases { display: flex; flex-wrap: wrap; gap: 8px; }
-    #phases button { flex: 1 1 40%; }
+    /* The phases in the order they are played, the current one lit, and a big button for the next one */
+    #phases { display: flex; flex-wrap: wrap; gap: 6px; }
+    #phases button { flex: 1 1 auto; padding: 7px 10px; font-size: 0.85rem; }
     #phases button[aria-pressed=false] { border-color: var(--card-edge); color: var(--text); background: #241f27; }
-    #phase-message, #music-message { margin-top: 6px; min-height: 1.2em; }
+    #next-phase {
+      width: 100%; margin-top: 10px; padding: 12px; font-size: 1.05rem;
+      border-color: var(--bronze-dim); color: var(--bronze); background: #241d16;
+    }
+    #phase-message, #music-message { margin-top: 6px; }
+    #phase-message:empty { display: none; }
 
     /* The table view is glanced at during play, so the elements are big */
     #view-table .element { padding: 10px 18px; font-size: 1.2rem; }
@@ -277,6 +283,7 @@
     <section>
       <h2>Phase</h2>
       <div id="phases"></div>
+      <button id="next-phase" hidden></button>
       <div id="phase-message" class="muted detail" role="status"></div>
       <div id="music-status" class="muted detail" hidden></div>
     </section>
@@ -424,9 +431,11 @@
 
   function render(status) {
     byId("connection").className = `status-line ${status.connected_to_x_haven ? "ok" : "bad"}`;
-    byId("connection").lastChild.textContent =
-      (status.connected_to_x_haven ? "Connected to X-Haven at " : "Not connected to X-Haven at ") +
-      status.x_haven_address;
+    // The address only helps while it can't be reached
+    byId("connection").lastChild.textContent = status.connected_to_x_haven
+      ? "Connected to X-Haven"
+      : `Not connected to X-Haven at ${status.x_haven_address}`;
+    byId("connection").title = status.x_haven_address;
 
     byId("game-state-error").hidden = status.game_state_error === null;
     byId("game-state-error").textContent = status.game_state_error === null ? "" :
@@ -481,6 +490,14 @@
       button.addEventListener("click", () => setPhase(phase));
       return button;
     }));
+    // Sessions mostly move one phase forward at a time. Wrap-up is the last
+    const currentIndex = phases.findIndex(({ phase }) => phase === currentPhase);
+    const next = phases[currentIndex + 1];
+    byId("next-phase").hidden = !next;
+    if (next) {
+      byId("next-phase").textContent = currentIndex < 0 ? `Begin: ${next.title}` : `Next: ${next.title} ›`;
+      byId("next-phase").onclick = () => setPhase(next.phase);
+    }
   }
 
   async function setPhase(phase) {
