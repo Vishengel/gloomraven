@@ -21,5 +21,6 @@ dependencies = [
 dev = [
     "pre-commit>=4.0.1",
     "pyrefly>=1.5.0",
+    "pytest>=9.2.0",
     "types-pyyaml>=6.0.12.20261122",
 ]
