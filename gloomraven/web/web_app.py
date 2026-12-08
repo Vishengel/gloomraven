@@ -161,18 +161,24 @@ def _get_controller(manager: GloomravenManager) -> SmartlightController:
 
 def create_app(
     manager: GloomravenManager,
-    brand: SupportedBrands,
+    brand: SupportedBrands | None,
     light_selection_store: LightSelectionStore,
     settings_store: SettingsStore,
     music_player: MusicPlayer | None,
 ) -> FastAPI:
     app = FastAPI(title="Gloomraven")
 
+    def get_brand() -> SupportedBrands:
+        if brand is None:
+            raise HTTPException(status_code=409, detail="No smartlights configured. Start gloomraven with --sl_type")
+        return brand
+
     def get_lights() -> Lights:
+        controller, light_brand = _get_controller(manager), get_brand()
         return Lights(
-            brand=brand,
-            lights=_get_controller(manager).smartlight_client.list_available_lights(),
-            names=light_selection_store.load_names(brand),
+            brand=light_brand,
+            lights=controller.smartlight_client.list_available_lights(),
+            names=light_selection_store.load_names(light_brand),
         )
 
     @app.get("/")
@@ -221,13 +227,13 @@ def create_app(
         available_keys = {light.key for light in controller.smartlight_client.list_available_lights()}
         if unknown_keys := set(request.light_keys) - available_keys:
             raise HTTPException(status_code=422, detail=f"Unknown lights: {sorted(unknown_keys)}")
-        light_selection_store.save(brand, request.light_keys)
+        light_selection_store.save(get_brand(), request.light_keys)
         controller.select_lights(request.light_keys)
         return get_lights()
 
     @app.put("/api/lights/names")
     def save_names(request: NamesRequest) -> Lights:
-        light_selection_store.save_names(brand, request.names)
+        light_selection_store.save_names(get_brand(), request.names)
         return get_lights()
 
     @app.post("/api/lights/pulse", status_code=204)
@@ -303,7 +309,7 @@ def create_app(
 
 def start_web_server(
     manager: GloomravenManager,
-    brand: SupportedBrands,
+    brand: SupportedBrands | None,
     light_selection_store: LightSelectionStore,
     settings_store: SettingsStore,
     music_player: MusicPlayer | None,
