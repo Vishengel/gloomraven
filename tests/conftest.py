@@ -25,7 +25,7 @@ class FakeSmartlightClient(SmartlightClient):
     def _read_light_state(self, light_key: str) -> Any:
         return LightColor(255, 0, 0, brightness=50)
 
-    def _set_light_states(self, light_states: dict[int, Any], transition_speed: int | None = None) -> None:
+    def _set_light_states(self, light_states: dict[int, Any]) -> None:
         self.n_restores += 1
         self.colors = {}
 
@@ -45,7 +45,7 @@ class FakeSmartlightClient(SmartlightClient):
     def rediscover_lights(self) -> None:
         pass
 
-    def set_light_colors(self, colors: dict[int, LightColor], transition_speed: int | None = None) -> None:
+    def set_light_colors(self, colors: dict[int, LightColor]) -> None:
         self.colors |= colors
 
 

@@ -173,7 +173,7 @@ class PhilipsWizClient(SmartlightClient):
             return None
         return dict(states[0].pilotResult)
 
-    def _set_light_states(self, light_states: dict[int, dict[str, Any]], transition_speed: int | None = None) -> None:
+    def _set_light_states(self, light_states: dict[int, dict[str, Any]]) -> None:
         async def set_states():
             await asyncio.gather(
                 *(
@@ -229,7 +229,7 @@ class PhilipsWizClient(SmartlightClient):
         # A white, or a scene whose colours can't be read: assume a warm white
         return LightColor.from_kelvin(state.get("temp") or WARM_WHITE_KELVIN, brightness)
 
-    def set_light_colors(self, colors: dict[int, LightColor], transition_speed: int | None = None) -> None:
+    def set_light_colors(self, colors: dict[int, LightColor]) -> None:
         async def set_colors():
             await asyncio.gather(
                 *(

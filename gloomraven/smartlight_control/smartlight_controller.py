@@ -22,7 +22,6 @@ from gloomraven.smartlight_control.light_modes import (
     is_animated,
 )
 from gloomraven.smartlight_control.scenes import ChosenScene, SceneSource, choose_scene
-from gloomraven.smartlight_control.smartlight_clients.config import CONFIG
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     SmartlightClient,
 )
@@ -66,7 +65,6 @@ class SmartlightController:
     def __init__(self, smartlight_client: SmartlightClient):
         self.smartlight_client = smartlight_client
         self.light_ids = self.smartlight_client.get_all_light_ids()
-        self.transition_speed = CONFIG.light_transition_speed
         self.settings = Settings()
 
         # Each is replaced as a whole on every change, so the update thread never sees a half-built dict
@@ -246,7 +244,7 @@ class SmartlightController:
 
     def _reconfigure_lights(self, reconfigure: Callable[[], None]) -> None:
         with self._lights_lock:
-            self.smartlight_client.restore_states(transition_speed=self.transition_speed)
+            self.smartlight_client.restore_states()
             self._shown_colors = None
             reconfigure()
             self.light_ids = self.smartlight_client.get_all_light_ids()
@@ -352,7 +350,7 @@ class SmartlightController:
         with self._lights_lock:
             if not colors:
                 if self._shown_colors is not None:
-                    self.smartlight_client.restore_states(transition_speed=self.transition_speed)
+                    self.smartlight_client.restore_states()
                     self._shown_colors = None
                 return
             shown_colors = self._shown_colors or {}
@@ -360,7 +358,7 @@ class SmartlightController:
             if not changed:
                 return
             logger.debug("Changing the color of %s lights: %s", len(changed), changed)
-            self.smartlight_client.set_light_colors(changed, self.transition_speed)
+            self.smartlight_client.set_light_colors(changed)
             self._shown_colors = colors
 
     def stop(self):
@@ -369,4 +367,4 @@ class SmartlightController:
         if self._thread.is_alive():
             self._thread.join()
         with self._lights_lock:
-            self.smartlight_client.restore_states(transition_speed=self.transition_speed)
+            self.smartlight_client.restore_states()
