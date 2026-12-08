@@ -8,6 +8,7 @@ from typing import Annotated, Any
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from gloomraven.data_model.element_state import Element, ElementLevel
@@ -192,6 +193,8 @@ def create_app(
     @app.get("/")
     def get_index() -> FileResponse:
         return FileResponse(STATIC_PATH / "index.html")
+
+    app.mount("/static", StaticFiles(directory=STATIC_PATH), name="static")  # E.g. the fonts
 
     @app.get("/api/status")
     def get_status() -> Status:

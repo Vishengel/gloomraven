@@ -97,3 +97,9 @@ def test_status_shows_an_unreadable_game_state(tmp_path: Path):
 
 def test_status_shows_whether_the_lights_run(client: TestClient):
     assert client.get("/api/status").json()["lights_running"] is False  # Never started in this test
+
+
+def test_the_fonts_are_served(client: TestClient):
+    actual = client.get("/static/fonts/eb-garamond.woff2")
+
+    assert actual.status_code == 200
