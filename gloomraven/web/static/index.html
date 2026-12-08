@@ -236,6 +236,8 @@
     .color-row.scene-editor { grid-template-columns: 44px 34px 1fr auto; padding: 0 0 12px 24px; }
     .color-row.scene-editor .actions { grid-column: 1 / -1; }
     .scene-editor .toggle { grid-column: 1 / -1; padding: 0; }
+    .scene-editor .playlist { grid-column: 1 / -1; display: grid; gap: 4px; }
+    .scene-editor .playlist label { font-size: 0.85rem; color: var(--muted); }
     #scene-now { margin-top: 6px; }
 
     /* Demo: element buttons that go inert, strong, waning, inert when tapped */
@@ -289,11 +291,13 @@
 
   <div id="view-mood" class="view" hidden>
     <section>
-      <h2>Light scenes</h2>
+      <h2>Phases</h2>
       <p class="muted detail">
-        What the lights show while no element does. In combat the elements show over the scene. During a scenario's
-        intro and combat, its own scene is used instead, or else one that suits the surroundings its name suggests.
+        The light scene and the music of each phase. The scene is what the lights show while no element does; in
+        combat the elements show over it. During a scenario's intro and combat, its own scene is used instead, or
+        else one that suits the surroundings its name suggests.
       </p>
+      <div id="theme"></div>
       <div id="phase-scenes"></div>
       <div class="link-row"><button id="reset-phase-scenes" class="link">Reset the phase scenes to the defaults</button></div>
       <h3>Scenarios</h3>
@@ -354,11 +358,9 @@
     <section>
       <h2>Music</h2>
       <p class="muted detail">
-        The Spotify playlist for each phase. A phase without one leaves the music alone. You can pick the playlists
-        with "Gloomraven" in their name or description, or tagged below.
+        Pick a Spotify playlist for each phase on the Mood tab. A phase without one leaves the music alone. You can
+        pick the playlists with "Gloomraven" in their name or description, or tagged below.
       </p>
-      <div id="theme"></div>
-      <div id="phase-playlists"></div>
       <div id="tag-editor" hidden>
         <h3>Tags</h3>
         <p class="muted detail">
@@ -878,7 +880,7 @@
    * One line per scene, that opens to edit it. save(scene) saves it, or turns it off when given null.
    * Scenarios are removed rather than turned off: without their own scene they fall back to another.
    */
-  function sceneBlock({ key, label, scene, save, source, removable }) {
+  function sceneBlock({ key, label, scene, save, source, removable, phase }) {
     const details = element("details", { className: `scene${scene ? "" : " off"}`, open: openScenes.has(key) });
     details.addEventListener("toggle", () => (details.open ? openScenes.add(key) : openScenes.delete(key)));
     if (scene) details.style.setProperty("--c", scene.color);
@@ -886,7 +888,10 @@
       element("span", { className: "swatch-dot" }),
       element("span", { className: "scene-name", textContent: label }),
       ...(isShown(source, label) ? [element("span", { className: "badge", textContent: "Now" })] : []),
-      element("span", { className: "scene-meta", textContent: scene ? describeScene(scene) : "Off" }),
+      element("span", {
+        className: "scene-meta",
+        textContent: [scene ? describeScene(scene) : "Off", phase && describePlaylist(phase)].filter(Boolean).join(" · "),
+      }),
     ]);
 
     const editor = element("div", { className: "color-row scene-editor" });
@@ -926,6 +931,7 @@
       }
       editor.append(swatch, copy, slider, output, element("div", { className: "actions" }, actions));
     }
+    if (phase && playlists) editor.append(phasePlaylistSetting(phase, label));
     details.append(summary, editor);
     return details;
   }
@@ -934,7 +940,7 @@
     const { phase_scenes, scenario_scenes } = settings.values.light_scenes;
     byId("phase-scenes").replaceChildren(...phases.map(({ phase, title }) => sceneBlock({
       key: `phase:${phase}`, label: title, scene: phase_scenes[phase], source: "phase",
-      save: (scene) => saveScene("phase_scenes", phase, scene),
+      save: (scene) => saveScene("phase_scenes", phase, scene), phase,
     })));
     const scenarios = Object.keys(scenario_scenes).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     byId("scenario-scenes").replaceChildren(...scenarios.map((scenario) => sceneBlock({
@@ -1028,7 +1034,7 @@
       `${gloomravenPlaylists().length} Gloomraven playlists of the ${playlists.length} in your library`;
     if (!settings) return;
     renderTheme();
-    renderPhasePlaylists();
+    renderScenes();
   }
 
   function saveMusic(changes) {
@@ -1055,28 +1061,34 @@
     ]));
   }
 
-  function renderPhasePlaylists() {
+  function describePlaylist(phase) {
+    const playlistId = settings.values.music.phase_playlists[phase];
+    if (!playlistId) return playlists ? "No music" : null;
+    return `♪ ${playlists?.find((playlist) => playlist.id === playlistId)?.name ?? "Playlist"}`;
+  }
+
+  function phasePlaylistSetting(phase, title) {
     const phasePlaylists = settings.values.music.phase_playlists;
-    byId("phase-playlists").replaceChildren(...phases.map(({ phase, title }) => {
-      const choices = gloomravenPlaylists();
-      // Keep showing a picked playlist that's no longer a Gloomraven one, or no longer in the library
-      const pickedId = phasePlaylists[phase];
-      if (pickedId && !choices.some((playlist) => playlist.id === pickedId)) {
-        const picked = playlists.find((playlist) => playlist.id === pickedId);
-        choices.unshift({ id: pickedId, name: picked ? picked.name : "A playlist that's gone from your library" });
-      }
-      const select = element("select", { id: `playlist-${phase}` }, [
-        element("option", { value: "", textContent: "No music" }),
-        ...choices.map((playlist) => element("option", {
-          value: playlist.id, textContent: playlist.name, selected: playlist.id === pickedId,
-        })),
-      ]);
-      select.addEventListener("change", () => {
-        const { [phase]: _, ...others } = phasePlaylists;
-        saveMusic({ phase_playlists: select.value ? { ...others, [phase]: select.value } : others });
-      });
-      return element("div", { className: "setting" }, [element("label", { htmlFor: select.id, textContent: title }), select]);
-    }));
+    const choices = gloomravenPlaylists();
+    // Keep showing a picked playlist that's no longer a Gloomraven one, or no longer in the library
+    const pickedId = phasePlaylists[phase];
+    if (pickedId && !choices.some((playlist) => playlist.id === pickedId)) {
+      const picked = playlists.find((playlist) => playlist.id === pickedId);
+      choices.unshift({ id: pickedId, name: picked ? picked.name : "A playlist that's gone from your library" });
+    }
+    const select = element("select", { id: `playlist-${phase}` }, [
+      element("option", { value: "", textContent: "No music: leave it alone" }),
+      ...choices.map((playlist) => element("option", {
+        value: playlist.id, textContent: playlist.name, selected: playlist.id === pickedId,
+      })),
+    ]);
+    select.addEventListener("change", () => {
+      const { [phase]: _, ...others } = phasePlaylists;
+      saveMusic({ phase_playlists: select.value ? { ...others, [phase]: select.value } : others });
+    });
+    return element("div", { className: "playlist" }, [
+      element("label", { htmlFor: select.id, textContent: `Music for ${title}` }), select,
+    ]);
   }
 
   // Tags: find a playlist, edit its tags, save them to its description on Spotify. Without a search, the list shows
