@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gloomraven</title>
   <style>
+    /* EB Garamond (SIL Open Font License, see fonts/EB-Garamond-OFL.txt), a variable font cut down to Latin */
+    @font-face {
+      font-family: "EB Garamond";
+      src: url("/static/fonts/eb-garamond.woff2") format("woff2");
+      font-weight: 400 800;
+      font-display: swap;
+    }
     :root {
       color-scheme: dark;
       --bg: #0e0c10;
@@ -19,12 +26,13 @@
       --glow: transparent;
       /* Until the settings load; then the element colours from the settings, so the page matches the lights */
       --fire: #ff6a2a; --ice: #7fd8ff; --air: #cfe8f0; --earth: #4caf3a; --light: #ffd23f; --dark: #7b3cff;
-      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+      --serif: "EB Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0; padding: 16px; min-height: 100vh; color: var(--text);
-      font: 16px/1.45 system-ui, sans-serif;
+      /* Garamond is small for its size, so 18px reads like 16px of a sans */
+      font: 18px/1.4 var(--serif);
       /* The room glows in the colour of the strongest active element */
       background:
         radial-gradient(ellipse 90% 45% at 50% 0%, color-mix(in srgb, var(--glow) 22%, transparent), transparent 70%),
@@ -61,7 +69,7 @@
     .ok { color: var(--ok); }
     .bad { color: var(--bad); }
     .muted { color: var(--muted); }
-    .detail { font-size: 0.85rem; }
+    .detail { font-size: 0.9rem; }
 
     .status-line { display: flex; align-items: center; gap: 8px; }
     .status-line + .status-line { margin-top: 4px; }
