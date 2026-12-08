@@ -3,6 +3,7 @@ import socket
 
 from pydantic import BaseModel, Field, ValidationError
 
+from gloomraven.data_model.element_state import ElementLevel
 from gloomraven.data_model.events import GameEvent
 from gloomraven.data_model.game_state import GameState
 from gloomraven.gloomhaven_app_clients.x_haven_client.config import CONFIG
@@ -79,7 +80,6 @@ class XHavenClient:
         if not state_messages:
             return None
 
-        logger.info("Received game state message from server")
         try:
             return self._process_game_state(state_messages[-1])
         except ValidationError as exc:
@@ -95,5 +95,18 @@ class XHavenClient:
             logger.info("The X-Haven server has no game loaded")
             return None
         game_state = GameState.model_validate_json(state_message.game_state)
-        logger.debug("Full game state: %s", game_state)
+        logger.info(
+            "Received game state %s (%s): %s, round %s, elements %s",
+            state_message.index,
+            state_message.description or "no description",
+            game_state.scenario,
+            game_state.round,
+            {
+                element.name: level.name
+                for element, level in game_state.element_state.items()
+                if level != ElementLevel.INERT
+            },
+        )
+        if CONFIG.log_full_game_states:
+            logger.debug("Full game state: %s", game_state)
         return game_state
