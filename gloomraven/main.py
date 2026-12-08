@@ -13,7 +13,7 @@ from gloomraven.settings import SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import (
     SupportedBrands,
-    smartlight_class_factory,
+    create_smartlight_client,
 )
 from gloomraven.web.web_app import start_web_server
 
@@ -27,11 +27,13 @@ def get_args():
     )
     parser.add_argument(
         "--sl_type",
-        help="Type of smartlight",
+        help="Type of smartlight. Leave it out to run without lights, e.g. for the music only",
         type=SupportedBrands,
         choices=[brand.value for brand in SupportedBrands],
     )
     known_args = parser.parse_known_args()[0]
+    if known_args.list_lights and known_args.sl_type is None:
+        parser.error("--list_lights needs --sl_type")
     parser.add_argument(
         "--gl_ip",
         help="IP address of the Gloomhaven helper server",
@@ -57,13 +59,13 @@ def _exit_on_sigterm(signum: int, _) -> None:
 if __name__ == "__main__":
     configure_logging()
     args = get_args()
-    smartlight_client_class = smartlight_class_factory(args.sl_type)
-    smartlight_client = smartlight_client_class(args.sl_ip) if args.sl_ip else smartlight_client_class()
-    if args.list_lights:
+    smartlight_client = create_smartlight_client(args.sl_type, args.sl_ip) if args.sl_type else None
+    if args.list_lights and smartlight_client:
         print("\n".join(f"{light.key} ({light.description})" for light in smartlight_client.list_available_lights()))
         sys.exit()
     light_selection_store = LightSelectionStore()
-    smartlight_client.select_lights(light_selection_store.load(args.sl_type))
+    if smartlight_client:
+        smartlight_client.select_lights(light_selection_store.load(args.sl_type))
 
     x_haven_client = XHavenClient(args.gl_ip, args.gl_port)
     gloomraven_manager = GloomravenManager(x_haven_client, smartlight_client)
