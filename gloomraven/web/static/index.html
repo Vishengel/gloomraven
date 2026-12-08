@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gloomraven</title>
+  <link rel="icon" href="/static/raven.svg" type="image/svg+xml">
   <style>
     /* EB Garamond (SIL Open Font License, see fonts/EB-Garamond-OFL.txt), a variable font cut down to Latin */
     @font-face {
@@ -281,6 +282,17 @@
     .scene-editor .playlist { grid-column: 1 / -1; display: grid; gap: 4px; }
     .scene-editor .playlist label { font-size: 0.85rem; color: var(--muted); }
     #scene-now { margin-top: 6px; }
+
+    /* Laptops and tablets: Mood and Settings in two columns, the Table view stays one narrow column */
+    @media (min-width: 900px) {
+      main { max-width: 980px; }
+      header { justify-content: center; }
+      #view-table { width: 100%; max-width: 520px; margin: 0 auto; }
+      /* Columns rather than a grid, so a short card doesn't leave a gap next to a long one */
+      #view-mood:not([hidden]), #view-settings:not([hidden]) { display: block; columns: 2; column-gap: 14px; }
+      #view-mood > section, #view-settings > section { break-inside: avoid; margin-bottom: 14px; }
+      #save-bar { column-span: all; }
+    }
 
     /* Demo: element buttons that go inert, strong, waning, inert when tapped */
     #demo-elements { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
