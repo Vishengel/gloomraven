@@ -313,7 +313,7 @@
       <div class="link-row"><button id="add-scenario-scene" class="link" hidden></button></div>
       <div id="surroundings-toggle"></div>
       <div id="scenes-message" class="muted detail" role="status"></div>
-      <!-- Sticks to the bottom while a scene is tried out on the lights -->
+      <!-- Sticks to the bottom while a scene or demo is tried out on the lights -->
       <div id="preview-bar" hidden>
         <span id="preview-text"></span>
         <button id="stop-preview" class="secondary">Stop</button>
@@ -834,11 +834,14 @@
     const isDefault = JSON.stringify(value) === JSON.stringify(defaultElementColor(name));
     const reset = element("button", { className: "link", textContent: "Reset to default", hidden: isDefault });
     reset.addEventListener("click", () => saveElementColor(name, defaultElementColor(name)));
+    // A demo of only this element, with the saved colour
+    const tryOut = element("button", { className: "link", textContent: "Try on the lights" });
+    tryOut.addEventListener("click", () => callDemoApi("PUT", { elements: { [name.toUpperCase()]: "FULL" } }));
     const copy = copyFromLight(`Copy the colour of ${name} from a light`, byId("element-colors-message"),
       (elementColor) => saveElementColor(name, elementColor));
     const row = element("div", { className: "color-row" }, [
       element("span", { className: "name", textContent: name }), swatch, copy, slider, output,
-      ...(isDefault ? [] : [element("div", { className: "actions" }, [reset])]),
+      element("div", { className: "actions" }, [tryOut, ...(isDefault ? [] : [reset])]),
     ]);
     row.style.setProperty("--c", `var(--${name})`);
     return row;
@@ -1243,15 +1246,19 @@
     }
   }
 
+  // The bar shows while a scene or a demo is tried out on the lights, with a button to stop it
   function renderPreview(status) {
     const previewing = status.preview_seconds_left !== null;
-    byId("preview-bar").hidden = !previewing;
+    const demoing = status.demo_seconds_left !== null;
+    byId("preview-bar").hidden = !previewing && !demoing;
     if (previewing) {
       byId("preview-text").textContent = `Trying out on the lights, ${formatSeconds(status.preview_seconds_left)} left`;
+    } else if (demoing) {
+      byId("preview-text").textContent = `Demo on the lights, ${formatSeconds(status.demo_seconds_left)} left`;
     }
+    byId("stop-preview").onclick = () => (previewing ? callPreviewApi("DELETE") : callDemoApi("DELETE"));
   }
 
-  byId("stop-preview").addEventListener("click", () => callPreviewApi("DELETE"));
 
   // Views, kept in the URL hash so the back button and a bookmark work
 
