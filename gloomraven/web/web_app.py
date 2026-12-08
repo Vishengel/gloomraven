@@ -16,8 +16,9 @@ from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_reader import read_log_records
 from gloomraven.music.music_player import MusicPlayer
 from gloomraven.music.spotify_client import SpotifyError, SpotifyNotAuthorizedError, SpotifyPlaylist
-from gloomraven.settings import ElementColor, LightScene, SceneSource, Settings, SettingsStore
+from gloomraven.settings import ElementColor, LightScene, Settings, SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
+from gloomraven.smartlight_control.scenes import SceneSource
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     AvailableLight,
     LightReadError,
