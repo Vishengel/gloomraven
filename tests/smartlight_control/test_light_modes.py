@@ -3,6 +3,7 @@ import pytest
 from gloomraven.data_model.element_state import Element
 from gloomraven.smartlight_control.light_color import LightColor
 from gloomraven.smartlight_control.light_modes import (
+    LightFrame,
     LightMode,
     animate_elements,
     build_flare_frame,
@@ -90,6 +91,6 @@ def test_only_living_elements_are_animated():
 
 
 def test_animate_elements_leaves_steady_elements_alone():
-    frame = {1: (Element.ICE, BLUE), 2: (None, RED)}
+    frame: LightFrame = {1: (Element.ICE, BLUE), 2: (None, RED)}
 
     assert animate_elements(frame, now=12.3) == frame

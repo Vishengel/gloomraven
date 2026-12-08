@@ -217,6 +217,7 @@ class PhilipsWizClient(SmartlightClient):
                 group=self.room_and_group_by_mac[light.mac][1],
             )
             for light in self.discovered_lights
+            if light.mac  # Always set by discovery
         ]
 
     def _get_color_from_state(self, state: dict[str, Any]) -> LightColor:

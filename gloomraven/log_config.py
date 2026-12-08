@@ -103,5 +103,5 @@ def _log_uncaught_thread_exception(args: threading.ExceptHookArgs) -> None:
     logging.getLogger(__name__).critical(
         "Uncaught exception in thread %s",
         thread_name,
-        exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+        exc_info=args.exc_value,  # Carries its own type and traceback
     )

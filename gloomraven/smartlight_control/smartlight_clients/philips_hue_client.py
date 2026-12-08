@@ -2,7 +2,7 @@ import colorsys
 import logging
 from typing import Any
 
-from phue import Bridge, PhueException
+from phue import Bridge, Light, PhueException
 
 from gloomraven.smartlight_control.light_color import WARM_WHITE_KELVIN, LightColor
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
@@ -70,6 +70,11 @@ class PhilipsHueClient(SmartlightClient):
             self.bridge_ip,
         )
 
+    def _get_lights_by_name(self) -> dict[str, Light]:
+        """Get the lights on the bridge. Raises PhueException or OSError when it can't be reached."""
+        lights = self.bridge.get_light_objects("name")
+        return lights if isinstance(lights, dict) else {}
+
     def _get_light_states(self, light_ids: list[int]) -> dict[int, dict[str, Any]]:
         try:
             # One request for all lights; the bridge keys them by id as a string
@@ -81,7 +86,7 @@ class PhilipsHueClient(SmartlightClient):
 
     def _read_light_state(self, light_key: str) -> dict[str, Any]:
         try:
-            name_to_light = self.bridge.get_light_objects("name")
+            name_to_light = self._get_lights_by_name()
             if light_key not in name_to_light:
                 raise UnknownLightError(f"No Hue light found named {light_key}")
             return self.bridge.get_light(name_to_light[light_key].light_id)["state"]
@@ -98,7 +103,7 @@ class PhilipsHueClient(SmartlightClient):
     def get_all_light_ids(self) -> list[int]:
         """Get the IDs of the configured lights, or of all lights if none are configured."""
         try:
-            name_to_light = self.bridge.get_light_objects("name")
+            name_to_light = self._get_lights_by_name()
         except (PhueException, OSError) as exc:
             logger.error("Failed to get lights from Philips Hue bridge: %r", exc)
             return []
@@ -115,7 +120,7 @@ class PhilipsHueClient(SmartlightClient):
 
     def pulse_lights(self, light_keys: list[str]) -> None:
         try:
-            name_to_light = self.bridge.get_light_objects("name")
+            name_to_light = self._get_lights_by_name()
             light_ids = [name_to_light[name].light_id for name in light_keys if name in name_to_light]
             # One "breathe" cycle, after which the bridge puts the light back as it was
             self.bridge.set_light(light_ids, {"alert": "select"})
@@ -126,13 +131,18 @@ class PhilipsHueClient(SmartlightClient):
         pass  # The bridge keeps track of its lights, and they're read from it every time
 
     def list_available_lights(self) -> list[AvailableLight]:
+        try:
+            name_to_light = self._get_lights_by_name()
+        except (PhueException, OSError) as exc:
+            logger.error("Failed to get lights from Philips Hue bridge: %r", exc)
+            return []
         return [
             AvailableLight(
                 key=name,
                 description=f"id {light.light_id}",
                 selected=not self.light_names or name in self.light_names,
             )
-            for name, light in self.bridge.get_light_objects("name").items()
+            for name, light in name_to_light.items()
         ]
 
     def _get_color_from_state(self, state: dict[str, Any]) -> LightColor:
