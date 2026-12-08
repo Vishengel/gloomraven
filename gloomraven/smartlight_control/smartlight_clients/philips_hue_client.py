@@ -93,7 +93,7 @@ class PhilipsHueClient(SmartlightClient):
         except (PhueException, OSError, KeyError) as exc:
             raise LightReadError(f"Could not read the state of Hue light {light_key}: {exc!r}") from exc
 
-    def _set_light_states(self, light_states: dict[int, dict[str, Any]], transition_speed: int | None = None) -> None:
+    def _set_light_states(self, light_states: dict[int, dict[str, Any]]) -> None:
         for light_id, state in light_states.items():
             try:
                 self.bridge.set_light(light_id, _get_state_params_to_restore(state))
@@ -161,7 +161,7 @@ class PhilipsHueClient(SmartlightClient):
         red, green, blue = (round(channel * 255) for channel in rgb)
         return LightColor(red, green, blue, brightness)
 
-    def set_light_colors(self, colors: dict[int, LightColor], transition_speed: int | None = None) -> None:
+    def set_light_colors(self, colors: dict[int, LightColor]) -> None:
         for light_id, color in colors.items():
             try:
                 self.bridge.set_light(light_id, _get_hue_params_for_color(color))

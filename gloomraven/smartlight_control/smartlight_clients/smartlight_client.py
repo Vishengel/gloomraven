@@ -40,11 +40,11 @@ class SmartlightClient(ABC):
         self._saved_states = self._get_light_states(self.get_all_light_ids())
         logger.info("Saved the state of %s lights", len(self._saved_states))
 
-    def restore_states(self, transition_speed: int | None = None) -> None:
+    def restore_states(self) -> None:
         if not self._saved_states:
             return
         logger.info("Restoring the state of %s lights", len(self._saved_states))
-        self._set_light_states(self._saved_states, transition_speed)
+        self._set_light_states(self._saved_states)
 
     def get_saved_colors(self) -> dict[int, LightColor]:
         """Return the colour each light had before the game, e.g. to tint it instead of replacing its colour."""
@@ -59,11 +59,6 @@ class SmartlightClient(ABC):
         :raises LightReadError: When the light can't be read.
         """
         return self._get_color_from_state(self._read_light_state(light_key))
-
-    def change_color_by_light_ids(
-        self, light_ids: list[int], color: LightColor, transition_speed: int | None = None
-    ) -> None:
-        self.set_light_colors(dict.fromkeys(light_ids, color), transition_speed)
 
     @abstractmethod
     def _get_color_from_state(self, state: Any) -> LightColor:
@@ -81,7 +76,7 @@ class SmartlightClient(ABC):
         ...
 
     @abstractmethod
-    def _set_light_states(self, light_states: dict[int, Any], transition_speed: int | None = None) -> None: ...
+    def _set_light_states(self, light_states: dict[int, Any]) -> None: ...
 
     @abstractmethod
     def get_all_light_ids(self) -> list[int]:
@@ -109,6 +104,6 @@ class SmartlightClient(ABC):
         ...
 
     @abstractmethod
-    def set_light_colors(self, colors: dict[int, LightColor], transition_speed: int | None = None) -> None:
+    def set_light_colors(self, colors: dict[int, LightColor]) -> None:
         """Give each light its own colour, all at once. A colour that is off switches the light off."""
         ...
