@@ -120,7 +120,16 @@
       font: inherit; letter-spacing: 0; text-decoration: underline; text-underline-offset: 3px;
     }
     .link-row { display: flex; flex-wrap: wrap; gap: 4px 20px; }
-    #lights-message, #settings-message { margin-top: 6px; min-height: 1.2em; }
+    #lights-message { margin-top: 6px; min-height: 1.2em; }
+    /* Confirms a save, wherever it was made: above the tab bar for a moment */
+    #toast {
+      position: fixed; z-index: 3; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); translate: -50% 0;
+      padding: 8px 18px; border-radius: 999px; border: 1px solid var(--bronze-dim); background: #241d16;
+      color: var(--bronze); font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+      transition: opacity 0.3s; pointer-events: none;
+    }
+    #toast.bad { color: var(--bad); border-color: var(--bad); }
+    #toast:empty { opacity: 0; }
     #name-hint { margin: 0 0 4px; }
 
     /* Bottom tab bar: within thumb reach on a phone */
@@ -328,7 +337,6 @@
     <section>
       <h2>How the elements show</h2>
       <div id="settings"></div>
-      <div id="settings-message" class="muted detail" role="status"></div>
     </section>
     <section>
       <h2>Demo</h2>
@@ -400,6 +408,7 @@
     <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>
   </p>
 </main>
+<div id="toast" role="status"></div>
 <nav class="tabs" aria-label="Views">
   <a href="#table" data-view="table">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/></svg>
@@ -419,6 +428,15 @@
 </nav>
 <script>
   const byId = (id) => document.getElementById(id);
+
+  let toastTimeout = null;
+
+  function showToast(text, bad = false) {
+    byId("toast").textContent = text;
+    byId("toast").classList.toggle("bad", bad);
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => (byId("toast").textContent = ""), bad ? 5000 : 2000);
+  }
 
   function element(tag, { dataset = {}, ...properties } = {}, children = []) {
     const node = Object.assign(document.createElement(tag), properties);
@@ -679,7 +697,7 @@
       lights = result;
       renaming = false;
       renderLights();
-      if (method !== "GET") byId("lights-message").textContent = "Done";
+      if (method !== "GET") showToast("Done");
     } catch (error) {
       byId("lights-message").textContent = `Failed: ${error.message}`;
     } finally {
@@ -1031,10 +1049,9 @@
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
       renderSettings(result);
-      byId("settings-message").textContent = method === "GET" ? "" : "Saved";
-      if (method !== "GET") setTimeout(() => (byId("settings-message").textContent = ""), 2000);
+      if (method !== "GET") showToast("Saved");
     } catch (error) {
-      byId("settings-message").textContent = `Failed: ${error.message}`;
+      showToast(`Not saved: ${error.message}`, true);
     }
   }
 
@@ -1157,7 +1174,8 @@
       if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
       playlists = playlists.map((playlist) => (playlist.id === result.id ? result : playlist));
       renderMusic();
-      byId("music-message").textContent = "Saved";
+      byId("music-message").textContent = "";
+      showToast("Tags saved");
     } catch (error) {
       byId("music-message").textContent = `Failed: ${error.message}`;
     } finally {
