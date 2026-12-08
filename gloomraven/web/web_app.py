@@ -41,6 +41,7 @@ class SceneStatus(BaseModel):
 class Status(BaseModel):
     x_haven_address: str
     connected_to_x_haven: bool
+    game_state_error: str | None  # Why X-Haven's newest game state couldn't be read, see GloomravenManager
     scenario: str | None
     round: int | None
     game_phase: GamePhase | None
@@ -52,6 +53,9 @@ class Status(BaseModel):
     demo_seconds_left: int | None
     preview_seconds_left: int | None  # While a scene is tried out, see light_scene
     music_status: str | None  # None while Spotify isn't set up or no phase was picked
+    # Whether the threads that change the lights and play the music still run. None without lights or Spotify
+    lights_running: bool | None
+    music_running: bool | None
 
 
 class LogLevel(StrEnum):
@@ -109,6 +113,7 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) ->
     return Status(
         x_haven_address=f"{manager.gloomhaven_client.server_ip}:{manager.gloomhaven_client.server_port}",
         connected_to_x_haven=manager.connected_to_x_haven,
+        game_state_error=manager.game_state_error,
         scenario=game_state.scenario if game_state else None,
         round=game_state.round if game_state else None,
         game_phase=manager.game_phase,
@@ -128,6 +133,8 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) ->
         demo_seconds_left=controller.demo_seconds_left if controller else None,
         preview_seconds_left=controller.preview_seconds_left if controller else None,
         music_status=music_player.status if music_player else None,
+        lights_running=controller.is_running if controller else None,
+        music_running=music_player.is_running if music_player else None,
     )
 
 

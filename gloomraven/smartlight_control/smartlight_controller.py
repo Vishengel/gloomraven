@@ -73,7 +73,7 @@ class SmartlightController:
         # Held while talking to the lights, so a change of lights from the web UI never interleaves with a color change
         self._lights_lock = Lock()
         self._stop_event = Event()
-        self._thread = Thread(target=self._light_update_loop, daemon=True)
+        self._thread = Thread(target=self._light_update_loop, daemon=True, name="lights")
 
     def __enter__(self) -> Self:
         self.smartlight_client.save_states()
@@ -87,6 +87,11 @@ class SmartlightController:
         traceback: TracebackType | None,
     ) -> None:
         self.stop()
+
+    @property
+    def is_running(self) -> bool:
+        """Whether the thread that changes the lights runs. It stops on an error nobody expected."""
+        return self._thread.is_alive()
 
     @property
     def follows_game_elements(self) -> bool:

@@ -1,13 +1,17 @@
 import logging
 import socket
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from gloomraven.data_model.events import GameEvent
 from gloomraven.data_model.game_state import GameState
 from gloomraven.gloomhaven_app_clients.x_haven_client.config import CONFIG
 
 logger = logging.getLogger(__name__)
+
+
+class UnreadableGameStateError(ValueError):
+    """X-Haven sent a game state that doesn't fit GameState, e.g. after an X-Haven update."""
 
 
 class StateMessage(BaseModel):
@@ -63,6 +67,11 @@ class XHavenClient:
             return chunk
 
     def process_server_message(self, message: str) -> GameState | None:
+        """
+        Read the newest game state in the message, if it holds one.
+
+        :raises UnreadableGameStateError: When the newest game state doesn't fit the model.
+        """
         # One read can hold several messages
         contents = [frame.strip().removeprefix(self.MESSAGE_START) for frame in message.split(self.MESSAGE_END)]
         # Other messages, like "ping", are not JSON
@@ -73,9 +82,12 @@ class XHavenClient:
         logger.info("Received game state message from server")
         try:
             return self._process_game_state(state_messages[-1])
-        except ValueError as exc:
-            logger.error("Could not process game state: %s", exc)
-        return None
+        except ValidationError as exc:
+            first_error = exc.errors()[0]
+            location = ".".join(str(part) for part in first_error["loc"])
+            raise UnreadableGameStateError(
+                f"{exc.error_count()} values don't fit, the first is {location}: {first_error['msg']}"
+            ) from exc
 
     def _process_game_state(self, message: str) -> GameState | None:
         state_message = StateMessage.model_validate_json(message)

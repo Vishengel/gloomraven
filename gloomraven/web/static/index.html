@@ -269,6 +269,8 @@
       <h2>The table</h2>
       <div id="connection" class="status-line muted"><span class="dot"></span><span>Loading…</span></div>
       <div id="scenario" class="status-line muted">–</div>
+      <div id="game-state-error" class="status-line bad detail" role="alert" hidden></div>
+      <div id="stopped-warning" class="status-line bad detail" role="alert" hidden></div>
     </section>
     <section>
       <h2>Phase</h2>
@@ -420,6 +422,17 @@
     byId("connection").lastChild.textContent =
       (status.connected_to_x_haven ? "Connected to X-Haven at " : "Not connected to X-Haven at ") +
       status.x_haven_address;
+
+    byId("game-state-error").hidden = status.game_state_error === null;
+    byId("game-state-error").textContent = status.game_state_error === null ? "" :
+      `X-Haven sent a game state Gloomraven can't read, so the lights don't follow it (${status.game_state_error})`;
+    const stopped = [status.lights_running === false && "the lights", status.music_running === false && "the music"]
+      .filter(Boolean);
+    byId("stopped-warning").hidden = !stopped.length;
+    byId("stopped-warning").textContent = stopped.length
+      ? `${stopped.join(" and ")} stopped after an error. Restart Gloomraven, and see the logs for the error`
+          .replace(/^./, (first) => first.toUpperCase())
+      : "";
 
     const sceneKey = (shown) => (shown ? `${shown.source}:${shown.name}` : "");
     const sceneChanged = sceneKey(lastStatus?.light_scene) !== sceneKey(status.light_scene);

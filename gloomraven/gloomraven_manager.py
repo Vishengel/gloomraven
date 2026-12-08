@@ -5,7 +5,7 @@ from contextlib import nullcontext
 
 from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase, GamePhaseListener
-from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
+from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import UnreadableGameStateError, XHavenClient
 from gloomraven.log_config import start_update
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     SmartlightClient,
@@ -30,6 +30,8 @@ class GloomravenManager:
         # Read by the web UI from another thread; each is replaced as a whole, never changed in place
         self.connected_to_x_haven = False
         self.last_game_state: GameState | None = None
+        # Why the newest game state from X-Haven was rejected, until one is read again. The lights don't follow it
+        self.game_state_error: str | None = None
         self.game_phase: GamePhase | None = None  # Set from the web UI; X-Haven doesn't know the phase
         self._game_phase_listeners: list[GamePhaseListener] = []
         if self.smartlight_controller:
@@ -71,7 +73,14 @@ class GloomravenManager:
         with connection:
             while True:
                 start_update()
-                if game_state := self.gloomhaven_client.receive_data(connection):
+                try:
+                    game_state = self.gloomhaven_client.receive_data(connection)
+                except UnreadableGameStateError as exc:
+                    logger.error("Could not read the game state from X-Haven: %s", exc)
+                    self.game_state_error = str(exc)
+                    continue
+                if game_state:
+                    self.game_state_error = None
                     self.update(game_state)
 
     def add_game_phase_listener(self, listener: GamePhaseListener) -> None:

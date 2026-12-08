@@ -21,7 +21,13 @@ class MusicPlayer:
         # meantime, only the latest phase is played
         self._requested_phase: GamePhase | None = None
         self._wake_event = Event()
-        Thread(target=self._play_loop, daemon=True, name="music").start()
+        self._thread = Thread(target=self._play_loop, daemon=True, name="music")
+        self._thread.start()
+
+    @property
+    def is_running(self) -> bool:
+        """Whether the thread that plays the music runs. It stops on an error nobody expected."""
+        return self._thread.is_alive()
 
     def apply_settings(self, settings: MusicSettings) -> None:
         old_settings, self.settings = self.settings, settings
