@@ -6,7 +6,7 @@ import pytest
 from gloomraven.data_model.characters import MonsterCharacter, PlayerCharacter
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.enums import Condition, MonsterType, RoundState, TurnState
-from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
+from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import UnreadableGameStateError, XHavenClient
 
 FIXTURES_PATH = Path(__file__).parents[1] / "fixtures" / "x_haven"
 
@@ -72,3 +72,10 @@ def test_the_last_of_several_states_in_one_read_wins(client: XHavenClient):
 
 def test_non_state_messages_are_ignored(client: XHavenClient):
     assert client.process_server_message("S3nD:ping[EOM]") is None
+
+
+def test_a_state_that_doesnt_fit_raises(client: XHavenClient):
+    broken = _read_fixture("combat_server.txt").replace('\\"round\\":3', '\\"round\\":\\"three\\"')
+
+    with pytest.raises(UnreadableGameStateError, match="1 values don't fit, the first is round"):
+        client.process_server_message(broken)

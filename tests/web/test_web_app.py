@@ -12,8 +12,12 @@ from gloomraven.web.web_app import create_app
 from tests.conftest import FakeSmartlightClient
 
 
-def _create_test_client(tmp_path: Path, smartlight_client: FakeSmartlightClient | None) -> TestClient:
-    manager = GloomravenManager(XHavenClient("127.0.0.1", 4567), smartlight_client)
+def _create_test_client(
+    tmp_path: Path,
+    smartlight_client: FakeSmartlightClient | None,
+    manager: GloomravenManager | None = None,
+) -> TestClient:
+    manager = manager or GloomravenManager(XHavenClient("127.0.0.1", 4567), smartlight_client)
     app = create_app(
         manager=manager,
         brand=SupportedBrands.WIZ if smartlight_client else None,
@@ -80,3 +84,16 @@ def test_set_game_phase(client: TestClient):
 
     assert actual["game_phase"] == "town"
     assert actual["lights_follow_elements"] is False
+
+
+def test_status_shows_an_unreadable_game_state(tmp_path: Path):
+    manager = GloomravenManager(XHavenClient("127.0.0.1", 4567), None)
+    manager.game_state_error = "1 values don't fit, the first is round: Input should be a valid integer"
+
+    actual = _create_test_client(tmp_path, None, manager).get("/api/status").json()
+
+    assert actual["game_state_error"] == manager.game_state_error
+
+
+def test_status_shows_whether_the_lights_run(client: TestClient):
+    assert client.get("/api/status").json()["lights_running"] is False  # Never started in this test
