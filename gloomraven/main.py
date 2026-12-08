@@ -1,8 +1,12 @@
-import argparse
 import logging
 import signal
 import sys
+from typing import Self
 
+from pydantic import Field, ValidationError, model_validator
+from pydantic_settings import CliImplicitFlag, SettingsConfigDict
+
+from gloomraven.config import BaseConfig
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_config import configure_logging
@@ -18,37 +22,30 @@ from gloomraven.smartlight_control.smartlight_clients.smartlight_types import (
 from gloomraven.web.web_app import start_web_server
 
 
-def get_args():
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--list_lights",
-        help="Print the lights found for --sl_type, to fill in LIGHTS in .env, and exit",
-        action="store_true",
+class RunConfig(BaseConfig):
+    """What to connect to. Read from the command line, else from .env or the environment, e.g. GL_IP."""
+
+    list_lights: CliImplicitFlag[bool] = Field(
+        default=False, description="Print the lights found for --sl_type, to fill in LIGHTS in .env, and exit"
     )
-    parser.add_argument(
-        "--sl_type",
-        help="Type of smartlight. Leave it out to run without lights, e.g. for the music only",
-        type=SupportedBrands,
-        choices=[brand.value for brand in SupportedBrands],
+    sl_type: SupportedBrands | None = Field(
+        default=None, description="Type of smartlight. Leave it out to run without lights, e.g. for the music only"
     )
-    known_args = parser.parse_known_args()[0]
-    if known_args.list_lights and known_args.sl_type is None:
-        parser.error("--list_lights needs --sl_type")
-    parser.add_argument(
-        "--gl_ip",
-        help="IP address of the Gloomhaven helper server",
-        type=str,
-        required=not known_args.list_lights,
-    )
-    parser.add_argument("--gl_port", help="Port of the Gloomhaven helper server", type=int, default=4567)
-    sl_ip_required = known_args.sl_type == SupportedBrands.HUE
-    parser.add_argument(
-        "--sl_ip",
-        help="IP address of the smartlight bridge",
-        type=str,
-        required=sl_ip_required,
-    )
-    return parser.parse_args()
+    gl_ip: str | None = Field(default=None, description="IP address of the X-Haven server")
+    gl_port: int = Field(default=4567, description="Port of the X-Haven server")
+    sl_ip: str | None = Field(default=None, description="IP address of the smartlight bridge, for Hue")
+
+    model_config = SettingsConfigDict(cli_parse_args=True, cli_prog_name="gloomraven")
+
+    @model_validator(mode="after")
+    def check_needed_values(self) -> Self:
+        if self.list_lights and self.sl_type is None:
+            raise ValueError("--list_lights needs --sl_type")
+        if self.gl_ip is None and not self.list_lights:
+            raise ValueError("--gl_ip is needed, the IP address of the X-Haven server")
+        if self.sl_type == SupportedBrands.HUE and self.sl_ip is None:
+            raise ValueError("--sl_type hue needs --sl_ip, the IP address of the bridge")
+        return self
 
 
 def _exit_on_sigterm(signum: int, _) -> None:
@@ -58,16 +55,21 @@ def _exit_on_sigterm(signum: int, _) -> None:
 
 if __name__ == "__main__":
     configure_logging()
-    args = get_args()
-    smartlight_client = create_smartlight_client(args.sl_type, args.sl_ip) if args.sl_type else None
-    if args.list_lights and smartlight_client:
+    try:
+        run_config = RunConfig()
+    except ValidationError as exc:
+        sys.exit(f"gloomraven: {'; '.join(error['msg'].removeprefix('Value error, ') for error in exc.errors())}")
+    brand = run_config.sl_type
+    smartlight_client = create_smartlight_client(brand, run_config.sl_ip) if brand else None
+    if run_config.list_lights and smartlight_client:
         print("\n".join(f"{light.key} ({light.description})" for light in smartlight_client.list_available_lights()))
         sys.exit()
     light_selection_store = LightSelectionStore()
-    if smartlight_client:
-        smartlight_client.select_lights(light_selection_store.load(args.sl_type))
+    if smartlight_client and brand:
+        smartlight_client.select_lights(light_selection_store.load(brand))
 
-    x_haven_client = XHavenClient(args.gl_ip, args.gl_port)
+    assert run_config.gl_ip is not None  # Checked by RunConfig
+    x_haven_client = XHavenClient(run_config.gl_ip, run_config.gl_port)
     gloomraven_manager = GloomravenManager(x_haven_client, smartlight_client)
     settings_store = SettingsStore()
     settings = settings_store.load()
@@ -77,7 +79,7 @@ if __name__ == "__main__":
     if music_player:
         music_player.apply_settings(settings.music)
         gloomraven_manager.add_game_phase_listener(music_player)
-    start_web_server(gloomraven_manager, args.sl_type, light_selection_store, settings_store, music_player)
+    start_web_server(gloomraven_manager, brand, light_selection_store, settings_store, music_player)
     signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
         gloomraven_manager.run()
