@@ -1,7 +1,9 @@
-from enum import Enum
+from enum import IntEnum
+
+# IntEnums, because X-Haven sends the index of each value
 
 
-class Element(Enum):
+class Element(IntEnum):
     FIRE = 0
     ICE = 1
     AIR = 2
@@ -13,7 +15,7 @@ class Element(Enum):
         return self.name
 
 
-class ElementLevel(Enum):
+class ElementLevel(IntEnum):
     FULL = 0
     HALF = 1
     INERT = 2

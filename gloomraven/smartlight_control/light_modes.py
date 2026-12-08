@@ -79,4 +79,5 @@ def is_animated(frame: LightFrame) -> bool:
 
 
 def _get_element_effect(element: Element | None) -> LightEffect:
-    return ELEMENT_EFFECTS.get(element, LightEffect.STEADY) if element else LightEffect.STEADY
+    # "is not None": FIRE is 0, so falsy
+    return ELEMENT_EFFECTS.get(element, LightEffect.STEADY) if element is not None else LightEffect.STEADY

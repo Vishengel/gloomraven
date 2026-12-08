@@ -3,6 +3,7 @@ import socket
 
 from pydantic import BaseModel, Field
 
+from gloomraven.data_model.events import GameEvent
 from gloomraven.data_model.game_state import GameState
 from gloomraven.gloomhaven_app_clients.x_haven_client.config import CONFIG
 
@@ -12,7 +13,8 @@ logger = logging.getLogger(__name__)
 class StateMessage(BaseModel):
     # Envelope X-Haven uses for state updates since app v1.14 (protocol version 1)
     index: int = Field(alias="i")
-    description: str = Field(alias="d")
+    description: str = Field(alias="d")  # Of the change, e.g. "Infuse fire"
+    event: GameEvent = Field(alias="e")
     game_state: str = Field(alias="s")  # The game state as a JSON string
 
 
