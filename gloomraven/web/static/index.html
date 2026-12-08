@@ -333,7 +333,7 @@
     </section>
   </div>
 
-  <div id="view-setup" class="view" hidden>
+  <div id="view-settings" class="view" hidden>
     <section>
       <h2>Lights</h2>
       <p id="name-hint" class="muted detail" hidden>
@@ -400,9 +400,12 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/></svg>
     Mood
   </a>
-  <a href="#setup" data-view="setup">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>
-    Setup
+  <a href="#settings" data-view="settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/>
+      <circle cx="18" cy="18" r="2"/>
+    </svg>
+    Settings
   </a>
 </nav>
 <script>
@@ -1226,17 +1229,18 @@
   let currentView = "table";
 
   function showView() {
-    const view = ["#mood", "#setup"].includes(location.hash) ? location.hash.slice(1) : "table";
-    if (currentView === "setup" && view !== "setup" && hasUnsavedLights() &&
+    if (location.hash === "#setup") history.replaceState(null, "", "#settings");  // The tab's old name
+    const view = ["#mood", "#settings"].includes(location.hash) ? location.hash.slice(1) : "table";
+    if (currentView === "settings" && view !== "settings" && hasUnsavedLights() &&
         !confirm("The light selection has unsaved changes. Leave without saving?")) {
-      history.replaceState(null, "", "#setup");
+      history.replaceState(null, "", "#settings");
       return;
     }
-    if (view !== "setup" && hasUnsavedLights()) renderLights();  // Drop the changes that were left behind
+    if (view !== "settings" && hasUnsavedLights()) renderLights();  // Drop the changes that were left behind
     currentView = view;
     byId("view-table").hidden = view !== "table";
     byId("view-mood").hidden = view !== "mood";
-    byId("view-setup").hidden = view !== "setup";
+    byId("view-settings").hidden = view !== "settings";
     for (const link of document.querySelectorAll(".tabs a")) {
       if (link.dataset.view === view) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
