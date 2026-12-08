@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,15 @@ def test_characters_and_monsters_are_told_apart(client: XHavenClient):
     assert bandits.monster_instances[0].conditions == [Condition.WOUND]
     assert isinstance(mindthief, PlayerCharacter)
     assert mindthief.character_state.summon_list[0].type == MonsterType.SUMMON
+
+
+def test_no_game_loaded(client: XHavenClient, caplog: pytest.LogCaptureFixture):
+    with caplog.at_level(logging.INFO):
+        actual = client.process_server_message(_read_fixture("empty_server.txt"))
+
+    assert actual is None
+    assert "no game loaded" in caplog.text
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
 
 
 def test_the_last_of_several_states_in_one_read_wins(client: XHavenClient):
