@@ -97,6 +97,20 @@ same container name), then edit the `gloomraven` stack, paste this `compose.yaml
 No data needs moving: Gloomraven keeps its volume because the stack name stays `gloomraven`, and the X-Haven
 server keeps no data.
 
+## Trying Gloomhaven Secretariat
+
+The stack also runs a [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) server on port
+4569, to try it next to X-Haven. Gloomraven doesn't follow it yet; the lights still follow X-Haven.
+
+- On any device, open `http://192.168.1.50:4569` (the Pi's address; plain http, not the https site, which can't reach
+  a server on the LAN). Install it as an app from the browser menu if you like.
+- In Secretariat: menu → **Server**, host `192.168.1.50`, port `4569`, and a game code. The first code anyone uses
+  becomes the group's game; everyone else enters the same code.
+- For physical play, turn off what you do with cards in Settings (ability cards, character and monster modifier decks).
+- Games are saved in the `gloomraven_ghs-data` volume, so unlike X-Haven they survive restarts.
+- The server downloads the matching web app at startup, so the Pi needs internet then. Bump the image tag in
+  `compose.yaml` to update both.
+
 ## Things to know
 
 - The X-Haven server keeps the game state in memory only. Restarting the container

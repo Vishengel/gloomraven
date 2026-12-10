@@ -8,6 +8,20 @@ services:
       - "4567:4567"
     restart: unless-stopped
 
+  ghs-server:
+    # Gloomhaven Secretariat server (linux/amd64 + linux/arm64), on trial next to X-Haven.
+    # It also serves the Secretariat web app itself: open http://<pi ip>:4569 on any device
+    image: gloomhavensecretariat/ghs-server:v1.3.0
+    container_name: ghs-server
+    ports:
+      - "4569:8080"
+    environment:
+      # Download the matching web app at startup, so nobody needs the https site (which can't reach a LAN server)
+      JAVA_TOOL_OPTIONS: -Dghs-server.lastestClientOnStartup=true
+    volumes:
+      - ghs-data:/root/.ghs  # Games (SQLite), settings and the downloaded web app
+    restart: unless-stopped
+
   gloomraven:
     # Built by .github/workflows/docker-image.yml on every push to master
     image: ghcr.io/vishengel/gloomraven:latest
@@ -32,3 +46,4 @@ services:
 
 volumes:
   gloomraven-data:
+  ghs-data:
