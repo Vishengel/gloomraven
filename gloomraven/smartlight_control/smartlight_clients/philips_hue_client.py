@@ -91,7 +91,10 @@ class PhilipsHueClient(SmartlightClient):
                 raise UnknownLightError(f"No Hue light found named {light_key}")
             return self.bridge.get_light(name_to_light[light_key].light_id)["state"]
         except (PhueException, OSError, KeyError) as exc:
-            raise LightReadError(f"Could not read the state of Hue light {light_key}: {exc!r}") from exc
+            logger.warning("Could not read the state of Hue light %s: %r", light_key, exc)
+            raise LightReadError(
+                f"Could not read the state of Hue light {light_key}. See the logs for the details"
+            ) from exc
 
     def _set_light_states(self, light_states: dict[int, dict[str, Any]]) -> None:
         for light_id, state in light_states.items():

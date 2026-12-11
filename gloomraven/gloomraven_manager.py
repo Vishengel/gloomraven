@@ -76,7 +76,8 @@ class GloomravenManager:
                 try:
                     game_state = self.gloomhaven_client.receive_data(connection)
                 except UnreadableGameStateError as exc:
-                    logger.error("Could not read the game state from X-Haven: %s", exc)
+                    # The cause lists every value that doesn't fit, the UI only says that something is wrong
+                    logger.error("Could not read the game state from X-Haven: %s", exc.__cause__ or exc)
                     self.game_state_error = str(exc)
                     continue
                 if game_state:
