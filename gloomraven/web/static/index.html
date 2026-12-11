@@ -525,7 +525,7 @@
 
     byId("game-state-error").hidden = status.game_state_error === null;
     byId("game-state-error").textContent = status.game_state_error === null ? "" :
-      `X-Haven sent a game state Gloomraven can't read, so the lights don't follow it (${status.game_state_error})`;
+      "X-Haven sent a game state Gloomraven can't read, so the lights don't follow it. See the logs for the details";
     const stopped = [status.lights_running === false && "the lights", status.music_running === false && "the music"]
       .filter(Boolean);
     byId("stopped-warning").hidden = !stopped.length;
