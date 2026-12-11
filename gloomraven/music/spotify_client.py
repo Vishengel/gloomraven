@@ -181,6 +181,15 @@ class SpotifyClient:
                 raise SpotifyNotAuthorizedError("Not logged in to Spotify. Run `python -m gloomraven.music.authorize`")
             return function(*args, **kwargs)
         except SpotifyException as exc:
-            raise SpotifyError(f"Spotify refused the request ({exc.http_status}): {exc.msg}") from exc
-        except (SpotifyOauthError, RequestException) as exc:
-            raise SpotifyError(f"Could not reach Spotify: {exc!r}") from exc
+            logger.warning("Spotify refused the request: %r", exc)
+            raise SpotifyError(f"Spotify refused the request ({exc.http_status}): {exc.reason or exc.msg}") from exc
+        except SpotifyOauthError as exc:
+            # Spotify was reached, but refused to renew the login, e.g. after the client secret changed
+            logger.warning("Spotify refused the login: %r", exc)
+            raise SpotifyError(
+                f"Spotify refused the login ({exc.error_description or exc.error}). Check SPOTIPY_CLIENT_ID and "
+                "SPOTIPY_CLIENT_SECRET in .env, or log in again with `python -m gloomraven.music.authorize`"
+            ) from exc
+        except RequestException as exc:
+            logger.warning("Could not reach Spotify: %r", exc)
+            raise SpotifyError(f"Could not reach Spotify ({type(exc).__name__}). See the logs for the details") from exc
