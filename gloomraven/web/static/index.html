@@ -79,7 +79,7 @@
     }
     h2 {
       margin: 0 0 8px; display: flex; align-items: center; gap: 8px;
-      font: 600 0.8rem var(--serif); text-transform: uppercase; letter-spacing: 0.14em; color: var(--bronze);
+      font: 600 1rem var(--serif); font-variant-caps: small-caps; letter-spacing: 0.05em; color: var(--bronze);
     }
     h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--bronze-dim), transparent); }
     h3 { margin: 14px 0 2px; font: 600 1.05rem var(--serif); color: var(--text); }
@@ -169,7 +169,7 @@
     }
     .tabs a {
       flex: 1; max-width: 220px; display: grid; justify-items: center; gap: 2px; padding: 6px; border-radius: 8px;
-      font: 600 0.8rem var(--serif); letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none;
+      font: 600 0.95rem var(--serif); font-variant-caps: small-caps; letter-spacing: 0.04em; text-decoration: none;
       color: var(--muted);
     }
     .tabs a svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
@@ -198,10 +198,9 @@
     #preview-text { flex: 1; color: var(--bronze); font-weight: 600; }
     #preview-bar button { flex: none; padding: 8px 16px; }
 
-    /* Game phases: a button per phase, the current one lit */
-    /* The phases in the order they are played, the current one lit, and a big button for the next one */
-    #phases { display: flex; flex-wrap: wrap; gap: 6px; }
-    #phases button { flex: 1 1 auto; padding: 7px 10px; font-size: 0.85rem; }
+    /* The phases in the order they are played, in a grid of equal buttons, the current one lit, and a big button for the next one */
+    #phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    #phases button { padding: 7px 6px; font-size: 0.85rem; line-height: 1.15; }
     #phases button[aria-pressed=false] { border-color: var(--card-edge); color: var(--text); background: #241f27; }
     #next-phase {
       width: 100%; margin-top: 10px; padding: 12px; font-size: 1.05rem;
@@ -228,7 +227,7 @@
 
     /* Element colours and light scenes: a colour swatch and a brightness slider per row */
     .color-row {
-      display: grid; grid-template-columns: 5.5rem 44px 34px 1fr auto; align-items: center; gap: 10px; padding: 6px 0;
+      display: grid; grid-template-columns: 5.5rem 44px 34px 34px 1fr auto; align-items: center; gap: 10px; padding: 6px 0;
     }
     .color-row .name { display: flex; align-items: center; gap: 6px; }
     .color-row .name {
@@ -255,6 +254,12 @@
       background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c39a5b' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3a2.8 2.8 0 0 1 4 4l-2 2-4-4z'/%3E%3Cpath d='m13 4 7 7'/%3E%3Cpath d='M14.5 7.5 5 17v2h2l9.5-9.5'/%3E%3Cpath d='M3.5 20.5 5 19'/%3E%3C/svg%3E") center / 18px no-repeat;
     }
     select.copy-from:hover, select.copy-from:focus-visible { border-color: var(--bronze-dim); }
+    /* Try on the lights: an icon button next to the pipette */
+    button.try-out {
+      width: 34px; height: 30px; padding: 0; border: 1px solid var(--card-edge); border-radius: 6px; cursor: pointer;
+      background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c39a5b' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6'/%3E%3Cpath d='M10 21h4'/%3E%3Cpath d='M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'/%3E%3C/svg%3E") center / 18px no-repeat;
+    }
+    button.try-out:hover, button.try-out:focus-visible { border-color: var(--bronze-dim); }
     select.copy-from option { color: var(--text); background: var(--card); }
 
     /* Light scenes: one line each, that opens to edit the scene */
@@ -277,7 +282,7 @@
       padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em;
       text-transform: uppercase; color: var(--bg); background: var(--bronze);
     }
-    .color-row.scene-editor { grid-template-columns: 44px 34px 1fr auto; padding: 0 0 12px 24px; }
+    .color-row.scene-editor { grid-template-columns: 44px 34px 34px 1fr auto; padding: 0 0 12px 24px; }
     .color-row.scene-editor .actions { grid-column: 1 / -1; }
     .scene-editor .toggle { grid-column: 1 / -1; padding: 0; }
     .scene-editor .playlist { grid-column: 1 / -1; display: grid; gap: 4px; }
@@ -893,6 +898,12 @@
     return select;
   }
 
+  function tryOutButton(label) {
+    const button = element("button", { className: "try-out", title: label });
+    button.setAttribute("aria-label", label);
+    return button;
+  }
+
   // Element colours. The defaults come from the schema, so resetting needs nothing from the server
 
   const ELEMENT_NAMES = ["fire", "ice", "air", "earth", "light", "dark"];
@@ -920,13 +931,13 @@
     const reset = element("button", { className: "link", textContent: "Reset to default", hidden: isDefault });
     reset.addEventListener("click", () => saveElementColor(name, defaultElementColor(name)));
     // A demo of only this element, with the saved colour
-    const tryOut = element("button", { className: "link", textContent: "Try on the lights" });
+    const tryOut = tryOutButton(`Try ${name} on the lights`);
     tryOut.addEventListener("click", () => callDemoApi("PUT", { elements: { [name.toUpperCase()]: "FULL" } }));
     const copy = copyFromLight(`Copy the colour of ${name} from a light`, byId("element-colors-message"),
       (elementColor) => saveElementColor(name, elementColor));
     const row = element("div", { className: "color-row" }, [
-      element("span", { className: "name" }, [elementRune(name.toUpperCase()), name]), swatch, copy, slider, output,
-      element("div", { className: "actions" }, [tryOut, ...(isDefault ? [] : [reset])]),
+      element("span", { className: "name" }, [elementRune(name.toUpperCase()), name]), swatch, copy, tryOut, slider,
+      output, ...(isDefault ? [] : [element("div", { className: "actions" }, [reset])]),
     ]);
     row.style.setProperty("--c", `var(--${name})`);
     return row;
@@ -1026,15 +1037,15 @@
       effect.addEventListener("change", () => save(current()));
       const copy = copyFromLight(`Copy the colour of ${label} from a light`, byId("scenes-message"),
         (lightColor) => save({ ...lightColor, effect: effect.value }));
-      const tryOut = element("button", { className: "link", textContent: "Try on the lights" });
+      const tryOut = tryOutButton(`Try ${label} on the lights`);
       tryOut.addEventListener("click", () => callPreviewApi("PUT", current()));
-      const actions = [effect, tryOut];
+      const actions = [effect];
       if (removable) {
         const remove = element("button", { className: "link", textContent: "Remove" });
         remove.addEventListener("click", () => save(null));
         actions.push(remove);
       }
-      editor.append(swatch, copy, slider, output, element("div", { className: "actions" }, actions));
+      editor.append(swatch, copy, tryOut, slider, output, element("div", { className: "actions" }, actions));
     }
     if (phase && playlists) editor.append(phasePlaylistSetting(phase, label));
     details.append(summary, editor);
