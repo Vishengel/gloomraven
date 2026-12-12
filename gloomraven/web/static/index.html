@@ -90,9 +90,15 @@
 
     .status-line { display: flex; align-items: center; gap: 8px; }
     .status-line + .status-line { margin-top: 4px; }
-    .dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--muted); }
-    .ok .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-    .bad .dot { background: var(--bad); }
+    /* The connection as a candle: lit while connected, a wisp of smoke when not */
+    .candle { width: 16px; height: 22px; flex: none; }
+    .candle .wax { fill: #3a2f24; stroke: var(--bronze); stroke-width: 0.9; }
+    .candle .wick { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; }
+    .candle .flame { fill: #e8a24a; }
+    .candle .core { fill: #f6dca0; }
+    .candle .smoke { fill: none; stroke: var(--muted); stroke-width: 0.9; stroke-linecap: round; opacity: 0.6; }
+    .candle .flame, .candle .core, .ok .candle .smoke { display: none; }
+    .ok .candle .flame, .ok .candle .core { display: inline; }
 
     /* Active elements as glowing runes; waning ones dashed and dimmer */
     #elements { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -339,7 +345,7 @@
   <div id="view-table" class="view">
     <section>
       <h2>The table</h2>
-      <div id="connection" class="status-line muted"><span class="dot"></span><span>Loading…</span></div>
+      <div id="connection" class="status-line muted"><svg class="candle" viewBox="0 0 16 22" aria-hidden="true"><path class="flame" d="M8 1.5c2 2.3 2.8 3.9 2.8 5.3a2.8 2.8 0 0 1-5.6 0C5.2 5.4 6 3.8 8 1.5z"/><path class="core" d="M8 5.2c.8 1 1.1 1.7 1.1 2.3a1.1 1.1 0 0 1-2.2 0c0-.6.3-1.3 1.1-2.3z"/><path class="smoke" d="M8 9C6.6 7.6 9.4 6.4 8 4.8S9.2 2.4 8.4 1.2"/><path class="wick" d="M8 9.4v1.6"/><rect class="wax" x="5" y="11" width="6" height="9.5" rx="1"/></svg><span>Loading…</span></div>
       <div id="scenario" class="status-line muted">–</div>
       <div id="game-state-error" class="status-line bad detail" role="alert" hidden></div>
       <div id="stopped-warning" class="status-line bad detail" role="alert" hidden></div>
