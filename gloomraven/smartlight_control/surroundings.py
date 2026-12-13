@@ -35,7 +35,7 @@ class SurroundingsLight:
 # Checked in this order, so the first match wins: "Scorched Summit" is fire, not mountain. Subtle, like the phase scenes
 SURROUNDINGS_LIGHTS: dict[Surroundings, SurroundingsLight] = {
     Surroundings.FIRE: SurroundingsLight(
-        "Fire", "#ff5a1f", 45, LightEffect.FLICKER,
+        "Fire", "#e8743a", 40, LightEffect.FLICKER,
         ("infernal", "scorch", "burn", "volcan", "magma", "lava", "fire", "flame", "forge", "ember", "ash", "smoulder"),
     ),
     Surroundings.ICE: SurroundingsLight(
@@ -50,7 +50,7 @@ SURROUNDINGS_LIGHTS: dict[Surroundings, SurroundingsLight] = {
         ("temple", "shrine", "sanctuary", "sanctum", "chapel", "altar", "cathedral", "monastery", "abbey"),
     ),
     Surroundings.WATER: SurroundingsLight(
-        "Water", "#2f7fd0", 40, LightEffect.SHIMMER,
+        "Water", "#3f7fb8", 40, LightEffect.SHIMMER,
         ("cistern", "lake", "sea", "island", "depths", "harbo", "coast", "river", "flood", "sunken", "drown", "reef"),
     ),
     Surroundings.CAVE: SurroundingsLight(
@@ -69,7 +69,7 @@ SURROUNDINGS_LIGHTS: dict[Surroundings, SurroundingsLight] = {
         ("mountain", "peak", "pass", "summit", "cliff", "crag", "ridge", "ascent", "highland"),
     ),
     Surroundings.OTHERWORLD: SurroundingsLight(
-        "Otherworld", "#6a4cff", 35, LightEffect.BREATHE,
+        "Otherworld", "#7a68c8", 35, LightEffect.BREATHE,
         ("plane", "void", "realm", "dream", "nightmare", "night", "shadow", "astral", "spirit", "ghost", "aether"),
     ),
     Surroundings.CAMP: SurroundingsLight(
