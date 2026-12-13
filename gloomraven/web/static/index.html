@@ -334,11 +334,13 @@
 
     /* Light scenes: one line each, that opens to edit the scene */
     .scene { border-bottom: 1px solid rgb(255 255 255 / 0.04); }
+    /* The name on the first line, what the scene does and plays on a second, so a long playlist name wraps
+       instead of pushing the name aside */
     .scene summary {
-      display: flex; align-items: center; gap: 10px; padding: 9px 0; cursor: pointer; list-style: none;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 9px 0; cursor: pointer; list-style: none;
     }
     .scene summary::-webkit-details-marker { display: none; }
-    .scene summary::after { content: "›"; color: var(--muted); font-size: 1.2rem; transition: transform 0.2s; }
+    .scene summary::after { content: "›"; order: 1; color: var(--muted); font-size: 1.2rem; transition: transform 0.2s; }
     .scene[open] summary::after { transform: rotate(90deg); }
     .swatch-dot {
       width: 14px; height: 14px; flex: none; border-radius: 50%;
@@ -347,7 +349,7 @@
     .scene.off .swatch-dot { background: none; border: 1px dashed var(--muted); box-shadow: none; }
     .scene-name { flex: 1; min-width: 0; font: 600 0.95rem var(--serif); }
     .scene.off .scene-name { color: var(--muted); }
-    .scene-meta { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+    .scene-meta { order: 2; flex-basis: 100%; padding-left: 24px; color: var(--muted); font-size: 0.85rem; }
     .badge {
       padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em;
       text-transform: uppercase; color: var(--bg); background: var(--bronze);
@@ -382,8 +384,11 @@
       button, select, .row, .toggle, .scene summary { min-height: 44px; }
       button.link { display: inline-flex; align-items: center; }  /* Keeps the text centred in the taller button */
       button.pulse { width: 44px; height: 44px; }
-      .color-row { grid-template-columns: 5.5rem 44px 44px 44px 1fr auto; }
-      .color-row.scene-editor { grid-template-columns: 44px 44px 44px 1fr auto; }
+      /* With 44px buttons a row is too wide for a phone, certainly with larger text: the slider gets its own line */
+      .color-row { grid-template-columns: minmax(0, 1fr) 44px 44px 44px; }
+      .color-row.scene-editor { grid-template-columns: 44px 44px 44px minmax(0, 1fr); }
+      .color-row input[type=range] { grid-column: 1 / -2; }
+      .color-row .actions { grid-column: 1 / -1; }
       .color-row input[type=color], select.copy-from, button.try-out { width: 44px; height: 44px; }
     }
   </style>
