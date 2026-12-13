@@ -185,7 +185,8 @@
       color: var(--muted);
     }
     .tabs a svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-    .tabs a[aria-current=page] { color: var(--bronze); background: rgb(195 154 91 / 0.08); }
+    /* The open tab in bronze, without a box behind it */
+    .tabs a[aria-current=page] { color: var(--bronze); }
     .tabs a:focus-visible { outline: 2px solid var(--bronze); }
     .view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .credits { margin: 0; text-align: center; font-size: 0.75rem; }
