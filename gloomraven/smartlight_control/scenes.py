@@ -3,7 +3,8 @@ from enum import StrEnum
 
 from gloomraven.game_phase import GAME_PHASE_TITLES, GamePhase
 from gloomraven.settings import LightScene, LightScenes
-from gloomraven.smartlight_control.surroundings import SURROUNDINGS_LIGHTS, Surroundings, guess_surroundings
+from gloomraven.smartlight_control.scenario_surroundings import find_surroundings
+from gloomraven.smartlight_control.surroundings import SURROUNDINGS_LIGHTS, Surroundings
 
 # The phases in which a scenario's own scene is used instead of the phase's
 SCENARIO_PHASES = frozenset({GamePhase.SCENARIO_INTRO, GamePhase.SCENARIO_COMBAT})
@@ -13,7 +14,7 @@ class SceneSource(StrEnum):
     """Where the scene that shows comes from, in the order they are tried."""
 
     SCENARIO = "scenario"  # The scenario's own scene
-    SURROUNDINGS = "surroundings"  # The scene of the surroundings that the scenario's name suggests
+    SURROUNDINGS = "surroundings"  # The scene of the scenario's surroundings, see find_surroundings
     PHASE = "phase"  # The phase's scene
     PREVIEW = "preview"  # A scene being tried out from the web UI, shown instead of all others
 
@@ -30,7 +31,9 @@ def get_surroundings_scene(surroundings: Surroundings) -> LightScene:
     return LightScene(color=light.color, brightness=light.brightness, effect=light.effect)
 
 
-def choose_scene(light_scenes: LightScenes, game_phase: GamePhase | None, scenario: str | None) -> ChosenScene | None:
+def choose_scene(
+    light_scenes: LightScenes, game_phase: GamePhase | None, scenario: str | None, campaign: str | None = None
+) -> ChosenScene | None:
     """
     Pick the scene to show, or None to leave the lights their own state.
 
@@ -42,7 +45,7 @@ def choose_scene(light_scenes: LightScenes, game_phase: GamePhase | None, scenar
     if game_phase in SCENARIO_PHASES and scenario is not None:
         if scenario in light_scenes.scenario_scenes:
             return ChosenScene(light_scenes.scenario_scenes[scenario], SceneSource.SCENARIO, scenario)
-        if light_scenes.scenario_surroundings and (surroundings := guess_surroundings(scenario)):
+        if light_scenes.scenario_surroundings and (surroundings := find_surroundings(scenario, campaign)):
             return ChosenScene(
                 scene=get_surroundings_scene(surroundings),
                 source=SceneSource.SURROUNDINGS,

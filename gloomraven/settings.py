@@ -82,11 +82,11 @@ class LightScenes(BaseModel):
     phase_scenes: dict[GamePhase, LightScene] = Field(default_factory=_get_default_phase_scenes)
     # By X-Haven scenario name, e.g. "#1 Black Barrow". Used during the scenario, see choose_scene
     scenario_scenes: dict[str, LightScene] = Field(default_factory=dict)
-    # Without its own scene, a scenario gets the scene of the surroundings its name suggests, see guess_surroundings
+    # Without its own scene, a scenario gets the scene of its surroundings, see find_surroundings
     scenario_surroundings: bool = Field(
         default=True,
-        title="Guess a scenario's scene from its name",
-        description="E.g. fire for a summit that's scorched. Only the name is used, so nothing is spoiled",
+        title="Give a scenario the scene of its surroundings",
+        description="Looked up by number for Gloomhaven, else guessed from the name. Nothing is spoiled",
     )
 
 
