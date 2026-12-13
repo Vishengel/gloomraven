@@ -48,9 +48,10 @@
     /* minmax(0, 1fr): without it, a long word such as a URL in an error makes the page wider than a phone */
     main { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 
-    header { display: flex; align-items: center; gap: 12px; padding: 4px 2px 0; }
-    header svg { width: 48px; height: 48px; flex: none; fill: var(--bronze); }
-    h1 { margin: 0; font: 600 1.7rem/1.1 var(--serif); letter-spacing: 0.04em; color: var(--bronze); }
+    /* A small masthead: the game is the heading of the page, not the app */
+    header { display: flex; align-items: center; gap: 10px; padding: 6px 2px 0; }
+    header svg { width: 28px; height: 28px; flex: none; fill: var(--bronze); }
+    h1 { margin: 0; font: 500 1.2rem/1.1 var(--serif); font-variant-caps: all-small-caps; letter-spacing: 0.06em; color: var(--bronze); }
     /* A divider like the rule in an old book: bronze lines fading out from an ornament */
     .divider { display: flex; align-items: center; gap: 10px; color: var(--bronze); }
     .divider::before, .divider::after { content: ""; flex: 1; height: 1px; }
@@ -272,6 +273,15 @@
     .well.FIRE { --c: var(--fire); } .well.ICE { --c: var(--ice); } .well.AIR { --c: var(--air); }
     .well.EARTH { --c: var(--earth); } .well.LIGHT { --c: var(--light); } .well.DARK { --c: var(--dark); }
     #elements-summary { margin-top: 10px; }
+
+    /* The details as notes in the margin: small, under a rule, each after a bronze diamond */
+    #view-table > #table-margin { padding-top: 12px; border-top: 1px solid var(--card-edge); font-size: 0.9rem; color: var(--muted); }
+    #table-margin > div { display: flex; align-items: baseline; gap: 10px; }
+    #table-margin > div + div { margin-top: 4px; }
+    #table-margin > div::before {
+      content: ""; flex: none; width: 5px; height: 5px; transform: translateY(-2px) rotate(45deg); background: var(--bronze-dim);
+    }
+    #table-margin .swatch-dot { align-self: center; }
     #lights { margin-top: 10px; }
 
     .setting { display: grid; gap: 4px; padding: 6px 0; }
@@ -410,15 +420,17 @@
       <ol id="phases"></ol>
       <button id="next-phase" hidden></button>
       <div id="phase-message" class="muted detail" role="status"></div>
-      <div id="music-status" class="muted detail" hidden></div>
     </section>
     <section>
       <h2>Elements</h2>
       <div id="demo-banner" class="demo-banner detail" hidden></div>
       <div id="elements" role="list"></div>
       <div id="elements-summary" class="muted"></div>
-      <div id="lights" class="muted detail"></div>
-      <div id="scene-now" class="status-line muted detail" hidden></div>
+    </section>
+    <section id="table-margin" aria-label="Lights and music">
+      <div id="lights"></div>
+      <div id="scene-now" hidden></div>
+      <div id="music-status" hidden></div>
     </section>
   </div>
 
