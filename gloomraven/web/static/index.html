@@ -213,6 +213,19 @@
       border-color: var(--bronze-dim); color: var(--bronze); background: #241d16;
     }
     #phase-message, #music-message { margin-top: 6px; }
+
+    /* The table view is read at a glance, so no cards: the parts stand on the page, with room between them */
+    #view-table { gap: 26px; }
+    #view-table > section { padding: 0 2px; background: none; border: 0; box-shadow: none; }
+    #view-table > section::before, #view-table > section::after { display: none; }
+    /* The scenario is the heading of the page, like in the scenario book */
+    #scenario-number { font-variant-caps: small-caps; letter-spacing: 0.03em; color: var(--muted); }
+    #scenario { margin: 0; font: 500 2.3rem/1.05 var(--serif); color: var(--text); font-feature-settings: "swsh"; }
+    #scenario::after { display: none; }
+    #scenario.muted { font-size: 1.4rem; color: var(--muted); }
+    #round { margin-top: 6px; font-size: 1.1rem; }
+    #round b { font-weight: 600; color: var(--bronze); }
+    #view-table #connection { margin-top: 12px; font-size: 0.9rem; }
     #phase-message:empty { display: none; }
 
     /* The table view is glanced at during play, so the elements are big */
@@ -344,9 +357,10 @@
 
   <div id="view-table" class="view">
     <section>
-      <h2>The table</h2>
+      <div id="scenario-number" hidden></div>
+      <h2 id="scenario" class="muted">–</h2>
+      <div id="round" hidden></div>
       <div id="connection" class="status-line muted"><svg class="candle" viewBox="0 0 16 22" aria-hidden="true"><path class="flame" d="M8 1.5c2 2.3 2.8 3.9 2.8 5.3a2.8 2.8 0 0 1-5.6 0C5.2 5.4 6 3.8 8 1.5z"/><path class="core" d="M8 5.2c.8 1 1.1 1.7 1.1 2.3a1.1 1.1 0 0 1-2.2 0c0-.6.3-1.3 1.1-2.3z"/><path class="smoke" d="M8 9C6.6 7.6 9.4 6.4 8 4.8S9.2 2.4 8.4 1.2"/><path class="wick" d="M8 9.4v1.6"/><rect class="wax" x="5" y="11" width="6" height="9.5" rx="1"/></svg><span>Loading…</span></div>
-      <div id="scenario" class="status-line muted">–</div>
       <div id="game-state-error" class="status-line bad detail" role="alert" hidden></div>
       <div id="stopped-warning" class="status-line bad detail" role="alert" hidden></div>
     </section>
@@ -561,8 +575,7 @@
     lastStatus = status;
     renderSceneNow(status);
     if (settings) sceneChanged ? renderScenes() : renderScenarioNow();  // Move the "Now" badge
-    byId("scenario").textContent =
-      status.scenario === null ? "No game state received yet" : `${status.scenario}, round ${status.round}`;
+    renderScenario(status);
 
     const demoRuns = status.demo_elements !== null;
     byId("demo-banner").hidden = !demoRuns;
@@ -582,6 +595,17 @@
     renderPhases(status.game_phase);
     byId("music-status").hidden = status.music_status === null;
     byId("music-status").textContent = status.music_status ?? "";
+  }
+
+  // X-Haven names a scenario like "#34 Scorched Summit": the number goes above the name
+  function renderScenario({ scenario, round }) {
+    const [, number, name] = scenario?.match(/^#(\S+)\s+(.+)$/) ?? [null, null, scenario];
+    byId("scenario-number").hidden = number === null;
+    byId("scenario-number").textContent = number === null ? "" : `Scenario ${number}`;
+    byId("scenario").textContent = name ?? "No game state received yet";
+    byId("scenario").classList.toggle("muted", name === null);
+    byId("round").hidden = round === null;
+    byId("round").replaceChildren("Round ", element("b", { textContent: round ?? "" }));
   }
 
   // Game phases: the list comes from the server, so it is defined in one place
