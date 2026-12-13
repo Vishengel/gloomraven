@@ -2,6 +2,7 @@ import logging
 import socket
 import time
 from contextlib import nullcontext
+from datetime import UTC, datetime
 
 from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase, GamePhaseListener
@@ -33,6 +34,7 @@ class GloomravenManager:
         # Why the newest game state from X-Haven was rejected, until one is read again. The lights don't follow it
         self.game_state_error: str | None = None
         self.game_phase: GamePhase | None = None  # Set from the web UI; X-Haven doesn't know the phase
+        self.game_phase_since: datetime | None = None  # When the game moved to this phase
         self._game_phase_listeners: list[GamePhaseListener] = []
         if self.smartlight_controller:
             self.add_game_phase_listener(self.smartlight_controller)
@@ -89,6 +91,8 @@ class GloomravenManager:
 
     def set_game_phase(self, game_phase: GamePhase) -> None:
         """Tell the listeners, also when the phase stays the same: picking it again e.g. restarts the music."""
+        if game_phase != self.game_phase:
+            self.game_phase_since = datetime.now(UTC)
         self.game_phase = game_phase
         logger.info("Game phase is now %s", game_phase)
         for listener in self._game_phase_listeners:
