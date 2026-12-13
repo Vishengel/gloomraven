@@ -83,7 +83,16 @@ def test_set_game_phase(client: TestClient):
     actual = client.put("/api/phase", json={"phase": "town"}).json()
 
     assert actual["game_phase"] == "town"
+    assert actual["game_phase_since"] is not None
     assert actual["lights_follow_elements"] is False
+
+
+def test_picking_the_same_phase_again_keeps_when_it_began(client: TestClient):
+    first = client.put("/api/phase", json={"phase": "town"}).json()
+
+    actual = client.put("/api/phase", json={"phase": "town"}).json()
+
+    assert actual["game_phase_since"] == first["game_phase_since"]
 
 
 def test_status_shows_an_unreadable_game_state(tmp_path: Path):

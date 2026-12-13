@@ -47,6 +47,7 @@ class Status(BaseModel):
     scenario: str | None
     round: int | None
     game_phase: GamePhase | None
+    game_phase_since: datetime | None
     active_elements: dict[str, str]  # Element name to level name, e.g. {"FIRE": "HALF"}
     n_controlled_lights: int
     lights_follow_elements: bool  # False in phases without elements, see ELEMENT_PHASES
@@ -119,6 +120,7 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) ->
         scenario=game_state.scenario if game_state else None,
         round=game_state.round if game_state else None,
         game_phase=manager.game_phase,
+        game_phase_since=manager.game_phase_since,
         active_elements={
             element.name: level.name
             for element, level in (game_state.element_state.items() if game_state else [])
