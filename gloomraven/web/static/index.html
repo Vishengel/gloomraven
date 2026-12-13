@@ -204,13 +204,32 @@
     #preview-text { flex: 1; color: var(--bronze); font-weight: 600; }
     #preview-bar button { flex: none; padding: 8px 16px; }
 
-    /* The phases in the order they are played, in a grid of equal buttons, the current one lit, and a big button for the next one */
-    #phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-    #phases button { padding: 7px 6px; font-size: 0.85rem; line-height: 1.15; }
-    #phases button[aria-pressed=false] { border-color: var(--card-edge); color: var(--text); background: #241f27; }
+    /* The phases as the route of the evening: a dashed path with a waypoint per phase, the current one a bronze
+       diamond. The phases behind you fade, and one button moves the story on */
+    #phases { position: relative; margin: 0; padding: 0; list-style: none; }
+    #phases::before {
+      content: ""; position: absolute; left: 9px; top: 22px; bottom: 22px; border-left: 1.5px dashed var(--card-edge);
+    }
+    #phases button {
+      display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 0;
+      border: 0; border-radius: 0; background: none; text-align: left;
+      font: 400 1.15rem var(--serif); letter-spacing: 0; color: var(--muted);
+    }
+    #phases button:focus-visible { outline: 2px solid var(--bronze); outline-offset: 2px; }
+    .waypoint { position: relative; display: grid; place-items: center; width: 19px; height: 19px; flex: none; }
+    .waypoint::before {
+      content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--bronze-dim); background: var(--bg);
+    }
+    #phases .done button { color: #7a6d60; }
+    #phases .done .waypoint::before { background: var(--bronze-dim); }
+    #phases button[aria-current=step] { min-height: 54px; font-size: 1.45rem; font-weight: 500; color: var(--text); }
+    #phases button[aria-current=step] .waypoint::before {
+      width: 12px; height: 12px; border: 0; border-radius: 2px; transform: rotate(45deg);
+      background: var(--bronze); box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--bronze-dim);
+    }
     #next-phase {
-      width: 100%; margin-top: 10px; padding: 12px; font-size: 1.05rem;
-      border-color: var(--bronze-dim); color: var(--bronze); background: #241d16;
+      display: block; margin: 12px 0 0 33px; padding: 9px 22px;
+      font-size: 1.05rem; font-variant-caps: small-caps; letter-spacing: 0.05em;
     }
     #phase-message, #music-message { margin-top: 6px; }
 
@@ -365,8 +384,8 @@
       <div id="stopped-warning" class="status-line bad detail" role="alert" hidden></div>
     </section>
     <section>
-      <h2>Phase</h2>
-      <div id="phases"></div>
+      <h2>The story so far</h2>
+      <ol id="phases"></ol>
       <button id="next-phase" hidden></button>
       <div id="phase-message" class="muted detail" role="status"></div>
       <div id="music-status" class="muted detail" hidden></div>
@@ -613,18 +632,19 @@
   let phases = [];
 
   function renderPhases(currentPhase) {
-    byId("phases").replaceChildren(...phases.map(({ phase, title }) => {
-      const button = element("button", { textContent: title });
-      button.setAttribute("aria-pressed", phase === currentPhase);
+    const currentIndex = phases.findIndex(({ phase }) => phase === currentPhase);
+    byId("phases").replaceChildren(...phases.map(({ phase, title }, index) => {
+      const button = element("button", {}, [element("span", { className: "waypoint" }), title]);
+      if (index === currentIndex) button.setAttribute("aria-current", "step");
       button.addEventListener("click", () => setPhase(phase));
-      return button;
+      return element("li", { className: index < currentIndex ? "done" : "" }, [button]);
     }));
     // Sessions mostly move one phase forward at a time. Wrap-up is the last
-    const currentIndex = phases.findIndex(({ phase }) => phase === currentPhase);
     const next = phases[currentIndex + 1];
     byId("next-phase").hidden = !next;
     if (next) {
-      byId("next-phase").textContent = currentIndex < 0 ? `Begin: ${next.title}` : `Next: ${next.title} ›`;
+      byId("next-phase").textContent = currentIndex < 0 ? "Begin the story" : "Progress story";
+      byId("next-phase").setAttribute("aria-label", `${byId("next-phase").textContent}: ${next.title}`);
       byId("next-phase").onclick = () => setPhase(next.phase);
     }
   }
