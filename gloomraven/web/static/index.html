@@ -49,7 +49,7 @@
     main { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 
     /* A small masthead: the game is the heading of the page, not the app */
-    header { display: flex; align-items: center; gap: 10px; padding: 6px 2px 0; }
+    header { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 2px 0; }
     header svg { width: 28px; height: 28px; flex: none; fill: var(--bronze); }
     h1 { margin: 0; font: 500 1.2rem/1.1 var(--serif); font-variant-caps: all-small-caps; letter-spacing: 0.06em; color: var(--bronze); }
     /* A divider like the rule in an old book: bronze lines fading out from an ornament */
@@ -364,7 +364,6 @@
     /* Laptops and tablets: Mood and Settings in two columns, the Table view stays one narrow column */
     @media (min-width: 900px) {
       main { max-width: 980px; }
-      header { justify-content: center; }
       #view-table { width: 100%; max-width: 520px; margin: 0 auto; }
       /* Columns rather than a grid, so a short card doesn't leave a gap next to a long one */
       #view-mood:not([hidden]), #view-settings:not([hidden]) { display: block; columns: 2; column-gap: 14px; }
