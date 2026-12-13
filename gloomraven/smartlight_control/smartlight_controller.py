@@ -73,6 +73,7 @@ class SmartlightController:
         # None until a phase is picked in the web UI. The lights then follow the elements, as before there were phases
         self.game_phase: GamePhase | None = None
         self.scenario: str | None = None  # The X-Haven scenario on the table, e.g. "#1 Black Barrow"
+        self.campaign: str | None = None  # The X-Haven campaign it is from, e.g. "Gloomhaven"
         # Elements set from the web UI to try the settings out. Shown instead of the game's while not None
         self._demo: _Demo | None = None
         # A scene set from the web UI to try it out. Shown instead of the game's scene and elements while not None
@@ -141,7 +142,7 @@ class SmartlightController:
         preview_scene = self.preview_scene
         if preview_scene is not None:
             return ChosenScene(preview_scene, SceneSource.PREVIEW, "Trying out a scene")
-        return choose_scene(self.settings.light_scenes, self.game_phase, self.scenario)
+        return choose_scene(self.settings.light_scenes, self.game_phase, self.scenario, self.campaign)
 
     @property
     def scene(self) -> LightScene | None:
@@ -163,9 +164,10 @@ class SmartlightController:
         return max(0, math.ceil(demo.ends_at - time.monotonic()))
 
     def update(self, game_state: GameState):
-        if game_state.scenario != self.scenario:
-            logger.debug("Scenario is now %s", game_state.scenario)
+        if (game_state.scenario, game_state.current_campaign) != (self.scenario, self.campaign):
+            logger.debug("Scenario is now %s of %s", game_state.scenario, game_state.current_campaign)
             self.scenario = game_state.scenario
+            self.campaign = game_state.current_campaign
             self._wake_event.set()  # Show its scene right away
         game_elements = {
             element: element_level
