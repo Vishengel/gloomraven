@@ -82,6 +82,7 @@ if __name__ == "__main__":
         gloomraven_manager.add_game_phase_listener(music_player)
     sound_player = SoundPlayer()
     gloomraven_manager.add_scenario_won_listener(sound_player)
+    gloomraven_manager.add_game_phase_listener(sound_player)
     start_web_server(gloomraven_manager, brand, light_selection_store, settings_store, music_player, sound_player)
     signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
