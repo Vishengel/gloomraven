@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gloomraven on the TV</title>
+  <link rel="icon" href="/static/raven.svg" type="image/svg+xml">
+  <style>
+    /* The TV screen: only shows the game, the phone is for the controls. Read from the couch, so everything is big */
+    @font-face {
+      font-family: "EB Garamond";
+      src: url("/static/fonts/eb-garamond.woff2") format("woff2");
+      font-weight: 400 800;
+      font-display: swap;
+    }
+    :root {
+      color-scheme: dark;
+      --bg: #120d0b;
+      --text: #e9e1d3;
+      --muted: #9b9083;
+      --bronze: #c39a5b;
+      --bronze-dim: #7d6440;
+      --edge: #3a2f24;
+      --glow: transparent;
+      /* Until the settings load; then the element colours from the settings, so the screen matches the lights */
+      --fire: #ff6a2a; --ice: #7fd8ff; --air: #cfe8f0; --earth: #4caf3a; --light: #ffd23f; --dark: #7b3cff;
+      --serif: "EB Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); cursor: none; }
+
+    /* Laid out at 1920 by 1080 and scaled to the screen, so a 4K TV shows the same page, just sharper */
+    #stage {
+      position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 1920px; height: 1080px; overflow: hidden;
+      color: var(--text); font: 40px/1.3 var(--serif); font-variant-numeric: oldstyle-nums;
+      scale: var(--scale, 1);
+      /* The room glows from the element board in the colour of the strongest element */
+      background:
+        radial-gradient(ellipse 60% 55% at 50% 72%, color-mix(in srgb, var(--glow) 16%, transparent), transparent 70%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.9 0 0 0 0 0.75 0 0 0 0 0.55 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse 120% 90% at 50% 40%, #211814, var(--bg));
+    }
+    /* The blind-tooled double line of the phone page, wider apart at TV size */
+    #stage::before {
+      content: ""; position: absolute; inset: 22px; z-index: 2; pointer-events: none;
+      border: 2px solid #3b2c20; outline: 2px solid #3b2c20; outline-offset: -12px;
+    }
+    #stage[data-element=FIRE] { --glow: var(--fire); } #stage[data-element=ICE] { --glow: var(--ice); }
+    #stage[data-element=AIR] { --glow: var(--air); } #stage[data-element=EARTH] { --glow: var(--earth); }
+    #stage[data-element=LIGHT] { --glow: var(--light); } #stage[data-element=DARK] { --glow: var(--dark); }
+
+    .masthead {
+      position: absolute; top: 58px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 14px;
+      color: var(--bronze); font: 500 30px var(--serif); font-variant-caps: all-small-caps; letter-spacing: 0.08em;
+    }
+    .masthead svg { width: 40px; height: 40px; fill: var(--bronze); }
+    /* Notes in the margin, each after a bronze diamond */
+    .note { position: absolute; top: 64px; max-width: 620px; display: flex; align-items: baseline; gap: 12px; font-size: 26px; color: var(--muted); }
+    .note::before { content: ""; flex: none; width: 8px; height: 8px; translate: 0 -4px; rotate: 45deg; background: var(--bronze-dim); }
+    .note[hidden] { display: none; }
+    #music { right: 84px; }
+    #warning { left: 84px; color: #d9705f; }
+    #warning::before { background: #d9705f; }
+
+    .divider { display: flex; align-items: center; gap: 18px; width: 760px; margin: 0 auto; color: var(--bronze); }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 2px; }
+    .divider::before { background: linear-gradient(90deg, transparent, var(--bronze-dim)); }
+    .divider::after { background: linear-gradient(90deg, var(--bronze-dim), transparent); }
+    .divider svg { width: 80px; height: 22px; flex: none; fill: currentColor; }
+
+    /* The scenario as a title page, like in the scenario book */
+    #title { position: absolute; top: 135px; left: 120px; right: 120px; text-align: center; }
+    #scenario-number { min-height: 54px; font-size: 42px; font-variant-caps: small-caps; letter-spacing: 0.06em; color: var(--muted); }
+    #scenario { margin: 0 0 26px; font: 500 var(--size, 168px)/1.05 var(--serif); letter-spacing: -0.01em; white-space: nowrap; }
+    #scenario.muted { color: var(--muted); }
+    #round { margin-top: 26px; font-size: 52px; color: var(--muted); }
+    #round b { font-size: 64px; font-weight: 600; color: var(--bronze); }
+    #round[hidden] { display: block; visibility: hidden; }
+
+    /* The element board: six wells, always in the same place, full when strong and half full when waning */
+    #elements {
+      position: absolute; left: 50%; top: 560px; translate: -50% 0;
+      display: grid; grid-template-columns: repeat(6, 190px); gap: 18px; padding: 30px 40px 22px;
+      border-radius: 36px 36px 64px 64px / 36px 36px 50px 50px; background: linear-gradient(#150f0c, #1a1310);
+      box-shadow: inset 0 4px 12px rgb(0 0 0 / 0.7), inset 0 -2px 0 #4a3828, 0 2px 0 #2a1f17;
+    }
+    .well { display: grid; justify-items: center; gap: 12px; font-size: 34px; color: #7a6d60; transition: color 1s; }
+    .pit {
+      position: relative; width: 138px; height: 138px; border-radius: 50%; overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #0d0907, #1c1511); box-shadow: inset 0 8px 14px rgb(0 0 0 / 0.85), 0 2px 0 #3d2e22;
+      transition: box-shadow 1s;
+    }
+    /* The element colours are for the lights, so on the screen they are softened */
+    .fill {
+      position: absolute; inset: 0; transition: clip-path 1.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 1.2s;
+      background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 72%, #e4d5b9), color-mix(in srgb, var(--c) 48%, black));
+    }
+    .HALF .fill { clip-path: inset(50% 0 0 0); opacity: 0.75; }
+    .INERT .fill { clip-path: inset(100% 0 0 0); opacity: 0; }
+    .rune {
+      position: absolute; inset: 40px; width: 58px; height: 58px;
+      fill: none; stroke: #5b4836; stroke-width: 1.3; stroke-linejoin: round; transition: stroke 1s;
+    }
+    .FULL .rune { stroke: #2a1a10; }
+    .FULL .pit { box-shadow: inset 0 4px 10px rgb(0 0 0 / 0.45), 0 0 46px color-mix(in srgb, var(--c) 40%, transparent); }
+    .FULL { color: var(--text); }
+    .HALF { color: var(--muted); }
+    .well small {
+      margin-top: -10px; min-height: 31px;
+      font-size: 24px; font-variant-caps: small-caps; letter-spacing: 0.06em; color: var(--muted);
+    }
+    .FIRE { --c: var(--fire); } .ICE { --c: var(--ice); } .AIR { --c: var(--air); }
+    .EARTH { --c: var(--earth); } .LIGHT { --c: var(--light); } .DARK { --c: var(--dark); }
+
+    /* The evening as a route along the bottom edge, the current phase a bronze diamond */
+    #phases {
+      position: absolute; left: 150px; right: 150px; bottom: 104px;
+      display: flex; justify-content: space-between; margin: 0; padding: 0; list-style: none;
+    }
+    #phases::before { content: ""; position: absolute; left: 40px; right: 40px; top: 15px; border-top: 2px dashed var(--edge); }
+    #phases li { position: relative; display: grid; justify-items: center; gap: 8px; min-width: 80px; font-size: 26px; color: #6e6256; }
+    #phases li::before {
+      content: ""; width: 16px; height: 16px; margin-top: 7px; border-radius: 50%; border: 2px solid var(--bronze-dim); background: var(--bg);
+    }
+    #phases li.done { color: #7a6d60; }
+    #phases li.done::before { background: var(--bronze-dim); }
+    #phases li[aria-current=step] { font-size: 34px; font-weight: 500; color: var(--text); }
+    #phases li[aria-current=step]::before {
+      width: 22px; height: 22px; margin-top: 4px; border: 0; border-radius: 3px; rotate: 45deg; background: var(--bronze);
+      box-shadow: 0 0 0 6px var(--bg), 0 0 0 8px var(--bronze-dim);
+    }
+    .since { position: absolute; top: 84px; white-space: nowrap; font-size: 22px; font-weight: 400; color: var(--muted); }
+
+    /* A new chapter: for a few seconds after the phase moves on, the phase is the heading of a page of its own */
+    #chapter {
+      position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; gap: 34px; text-align: center;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.9 0 0 0 0 0.75 0 0 0 0 0.55 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse 120% 90% at 50% 40%, #211814, var(--bg));
+      opacity: 0; visibility: hidden; transition: opacity 1.2s, visibility 0s 1.2s;
+    }
+    #chapter.shown { opacity: 1; visibility: visible; transition: opacity 1.2s; }
+    #chapter .raven { width: 96px; height: 96px; margin: 0 auto -10px; fill: var(--bronze); }
+    #chapter h1 { margin: 0; font: 500 200px/1.05 var(--serif); white-space: nowrap; }
+    #chapter p { margin: 0; font-size: 46px; font-style: italic; color: var(--muted); }
+    /* The heading rises out of the page as the chapter opens */
+    #chapter > * { transition: translate 1.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 1.6s; translate: 0 30px; opacity: 0; }
+    #chapter.shown > * { translate: 0 0; opacity: 1; }
+    #chapter.shown > :nth-child(3) { transition-delay: 0.25s; }
+    #chapter.shown > :nth-child(4) { transition-delay: 0.45s; }
+    @media (prefers-reduced-motion: reduce) {
+      #chapter > *, .fill, .pit, .rune, .well { transition: none; translate: none; }
+    }
+  </style>
+</head>
+<body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
+  <!-- "Raven" by Lorc (https://game-icons.net/1x1/lorc/raven.html), CC BY 3.0 -->
+  <symbol id="raven" viewBox="0 0 512 512"><path d="M343.313 22.22c-57.33 0-61.26 36.153-91.125 54.874C154.782 42.52 133.115 221.496 169.844 330c-15.396 31.924-30.736 75.9-43.813 134.906c56.828 30.66 119.124 38.655 182.22 9.906c-6.2-37.715-14.18-68.858-21.97-95.375c25.025-12.63 59.594-14.573 86.5 14.407c.24-28.626-19.022-40.956-40.53-42.25l-22.03-47.313c42.606-45.056 74.38-100.18 57.905-157.06c-10.303-38.45 58.203-62.225 122.344-53.75c-24.523-21.164-55.99-30.482-85.845-33.876c-8.843-21.763-32.616-37.375-61.313-37.375zm10.968 21.936c9.808 0 17.783 7.944 17.783 17.75s-7.974 17.75-17.782 17.75s-17.75-7.943-17.75-17.75c0-9.806 7.945-17.75 17.75-17.75zm-58.092 274.25l16.28 34.938c-11.62 2.698-22.325 8.217-29.312 15.687c-3.298-10.84-6.498-20.903-9.47-30.28a500 500 0 0 0 22.502-20.344z"/></symbol>
+  <symbol id="ornament" viewBox="0 0 44 12"><path d="M22 0 28 6 22 12 16 6Z"/><path d="M22 3.5 24.5 6 22 8.5 19.5 6Z" fill="#120d0b"/><path d="M2 6h11M31 6h11" stroke="currentColor" stroke-width="1"/></symbol>
+</defs></svg>
+
+<div id="stage">
+  <div class="masthead"><svg aria-hidden="true"><use href="#raven"/></svg>Gloomraven</div>
+  <div id="warning" class="note" hidden></div>
+  <div id="music" class="note" hidden></div>
+
+  <div id="title">
+    <div id="scenario-number"></div>
+    <h1 id="scenario" class="muted"></h1>
+    <div class="divider" aria-hidden="true"><svg><use href="#ornament"/></svg></div>
+    <div id="round" hidden></div>
+  </div>
+
+  <div id="elements" role="list" aria-label="Elements"></div>
+  <ol id="phases" aria-label="The story so far"></ol>
+
+  <section id="chapter" aria-live="polite">
+    <svg class="raven" aria-hidden="true"><use href="#raven"/></svg>
+    <h1 id="chapter-title"></h1>
+    <div class="divider" aria-hidden="true"><svg><use href="#ornament"/></svg></div>
+    <p id="chapter-text"></p>
+  </section>
+</div>
+
+<script>
+  const byId = (id) => document.getElementById(id);
+
+  // The same runes as on the phone, after the alchemical signs
+  const ELEMENT_RUNES = {
+    FIRE: "M8 2 14 13H2Z",
+    ICE: "M8 1v14M2 4.5l12 7M2 11.5l12-7",
+    AIR: "M8 2 14 13H2ZM4.6 8.5h6.8",
+    EARTH: "M2 3h12L8 14ZM4.6 7.5h6.8",
+    LIGHT: "M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M8 0.5v2M8 13.5v2M0.5 8h2M13.5 8h2M2.7 2.7l1.4 1.4M11.9 11.9l1.4 1.4M2.7 13.3l1.4-1.4M11.9 4.1l1.4-1.4",
+    DARK: "M10.5 1.5a6.5 6.5 0 1 0 4 11 5.5 5.5 0 0 1-4-11z",
+  };
+
+  // The page of each new chapter: a heading and what the table does now
+  const CHAPTERS = {
+    setup: { title: "Gathering", text: "Set up the table" },
+    town: { title: "Gloomhaven", text: "Visit the town" },
+    city_event: { title: "The City", text: "Draw a city event" },
+    road_event: { title: "The Road", text: "Draw a road event" },
+    scenario_intro: { title: null, text: "Read the introduction" },  // The heading is the scenario
+    scenario_combat: { title: "To Battle", text: null },  // The text is the scenario
+    wrap_up: { title: "Homeward", text: "Wrap up the session" },
+  };
+  const CHAPTER_SECONDS = 7;
+
+  function element(tag, properties = {}, children = []) {
+    const node = Object.assign(document.createElement(tag), properties);
+    node.append(...children);
+    return node;
+  }
+
+  function svgElement(tag, attributes) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    return node;
+  }
+
+  // Scale the 1920 by 1080 stage to the screen, whatever its resolution
+  function fitStage() {
+    const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    byId("stage").style.setProperty("--scale", scale);
+  }
+
+  // Elements
+
+  function renderElements(levels) {
+    byId("elements").replaceChildren(...Object.entries(ELEMENT_RUNES).map(([name, path]) => {
+      const level = levels[name] ?? "INERT";
+      const rune = svgElement("svg", { class: "rune", viewBox: "0 0 16 16", "aria-hidden": "true" });
+      rune.append(svgElement("path", { d: path }));
+      const well = element("div", { className: `well ${name} ${level}` }, [
+        element("div", { className: "pit" }, [element("div", { className: "fill" }), rune]),
+        name[0] + name.slice(1).toLowerCase(),
+        element("small", { textContent: level === "HALF" ? "waning" : "" }),
+      ]);
+      well.setAttribute("role", "listitem");
+      return well;
+    }));
+  }
+
+  // Update the wells in place, so the fill can glide between full, half and empty
+  function updateElements(levels) {
+    if (!byId("elements").children.length) renderElements(levels);
+    for (const well of byId("elements").children) {
+      const name = Object.keys(ELEMENT_RUNES).find((key) => well.classList.contains(key));
+      const level = levels[name] ?? "INERT";
+      well.className = `well ${name} ${level}`;
+      well.querySelector("small").textContent = level === "HALF" ? "waning" : "";
+    }
+    const strongest = Object.entries(levels).find(([, level]) => level === "FULL") ?? Object.entries(levels)[0];
+    byId("stage").dataset.element = strongest ? strongest[0] : "";
+  }
+
+  // Scenario
+
+  // X-Haven names a scenario like "#34 Scorched Summit": the number goes above the name
+  function splitScenario(scenario) {
+    const [, number, name] = scenario?.match(/^#(\S+)\s+(.+)$/) ?? [null, null, scenario];
+    return { number, name };
+  }
+
+  // A long name gets smaller instead of running off the screen
+  function fitHeading(heading, maxSize) {
+    heading.style.setProperty("--size", `${maxSize}px`);
+    const available = heading.parentElement.clientWidth;
+    if (heading.scrollWidth > available) {
+      heading.style.setProperty("--size", `${Math.floor(maxSize * available / heading.scrollWidth)}px`);
+    }
+  }
+
+  function renderScenario({ scenario, round, connected_to_x_haven: connected }) {
+    const { number, name } = splitScenario(scenario);
+    byId("scenario-number").textContent = number === null ? "" : `Scenario ${number}`;
+    const title = name ?? (connected ? "No scenario yet" : "Waiting for X-Haven");
+    if (byId("scenario").textContent !== title) {
+      byId("scenario").textContent = title;
+      fitHeading(byId("scenario"), name ? 168 : 110);
+    }
+    byId("scenario").classList.toggle("muted", name === null);
+    byId("round").hidden = round === null || name === null;
+    byId("round").replaceChildren("Round ", element("b", { textContent: round ?? "" }));
+  }
+
+  // Phases: the list comes from the server, so it is defined in one place
+
+  let phases = [];
+
+  function renderPhases(currentPhase, since) {
+    const currentIndex = phases.findIndex(({ phase }) => phase === currentPhase);
+    byId("phases").replaceChildren(...phases.map(({ title }, index) => {
+      const item = element("li", { className: index < currentIndex ? "done" : "" }, [title]);
+      if (index === currentIndex) {
+        item.setAttribute("aria-current", "step");
+        if (since) item.append(element("span", {
+          className: "since",
+          textContent: `since ${new Date(since).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`,
+        }));
+      }
+      return item;
+    }));
+  }
+
+  // A new chapter
+
+  let shownPhase;  // undefined until the first status: opening the page shows no chapter
+  let chapterTimeout = null;
+
+  function showChapter(phase, scenario) {
+    const chapter = CHAPTERS[phase];
+    if (!chapter) return;
+    const { name } = splitScenario(scenario);
+    byId("chapter-title").textContent = chapter.title ?? name ?? "A New Scenario";
+    byId("chapter-text").textContent = chapter.text ?? name ?? "";
+    byId("chapter").classList.add("shown");
+    fitHeading(byId("chapter-title"), 200);
+    clearTimeout(chapterTimeout);
+    chapterTimeout = setTimeout(() => byId("chapter").classList.remove("shown"), CHAPTER_SECONDS * 1000);
+  }
+
+  // Status
+
+  function render(status) {
+    renderScenario(status);
+    updateElements(status.demo_elements ?? status.active_elements);
+    renderPhases(status.game_phase, status.game_phase_since);
+    if (shownPhase !== undefined && status.game_phase !== shownPhase && status.game_phase !== null) {
+      showChapter(status.game_phase, status.scenario);
+    }
+    shownPhase = status.game_phase;
+
+    byId("music").hidden = !status.music_status;
+    byId("music").textContent = status.music_status ?? "";
+    // Only what the table can't see on the phone right away: the connection and the threads that stopped
+    const problem = !status.connected_to_x_haven ? "Not connected to X-Haven"
+      : status.lights_running === false ? "The lights stopped after an error"
+      : status.music_running === false ? "The music stopped after an error" : null;
+    byId("warning").hidden = problem === null;
+    byId("warning").textContent = problem ?? "";
+  }
+
+  async function refresh() {
+    try {
+      const response = await fetch("/api/status");
+      render(await response.json());
+    } catch {
+      byId("warning").hidden = false;
+      byId("warning").textContent = "Gloomraven is not reachable";
+    }
+  }
+
+  async function loadElementColors() {
+    try {
+      const response = await fetch("/api/settings");
+      const { values } = await response.json();
+      for (const [name, { color }] of Object.entries(values.element_colors)) {
+        document.documentElement.style.setProperty(`--${name}`, color);
+      }
+    } catch {
+      // The default colours stay; the next try comes with the next load
+    }
+  }
+
+  async function start() {
+    try {
+      phases = await (await fetch("/api/phases")).json();
+    } catch {
+      setTimeout(start, 5000);  // Gloomraven may still be starting, for instance right after the Pi booted
+      return;
+    }
+    await refresh();
+    setInterval(refresh, 1000);
+  }
+
+  window.addEventListener("resize", fitStage);
+  fitStage();
+  renderElements({});
+  loadElementColors();
+  setInterval(loadElementColors, 60_000);
+  start();
+</script>
+</body>
+</html>
