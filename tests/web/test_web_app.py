@@ -112,6 +112,32 @@ def test_status_shows_an_unreadable_game_state(tmp_path: Path):
     assert actual["game_state_error"] == manager.game_state_error
 
 
+def test_status_shows_the_turn_order(tmp_path: Path):
+    x_haven_client = XHavenClient("127.0.0.1", 4567)
+    manager = GloomravenManager(x_haven_client, None)
+    fixture = Path(__file__).parents[1] / "fixtures" / "x_haven" / "combat_server.txt"
+    manager.last_game_state = x_haven_client.process_server_message(fixture.read_text(encoding="utf-8"))
+
+    actual = _create_test_client(tmp_path, None, manager).get("/api/status").json()
+
+    assert actual["choosing_initiative"] is False
+    assert [(entry["name"], entry["turn_state"]) for entry in actual["turn_order"]] == [
+        ("Brute", "DONE"),
+        ("Bandit Guard", "CURRENT"),
+        ("Mindthief", "NOT_DONE"),
+        ("Living Bones", "NOT_DONE"),
+    ]
+    brute, bandits, mindthief, _ = actual["turn_order"]
+    assert (brute["initiative"], brute["health"], brute["max_health"], brute["xp"]) == (12, 9, 10, 7)
+    assert bandits["health"] is None
+    assert [(standee["number"], standee["health"], standee["is_elite"]) for standee in bandits["standees"]] == [
+        (1, 7, True),
+        (3, 5, False),
+    ]
+    assert bandits["standees"][0]["conditions"] == ["wound"]
+    assert (mindthief["conditions"], mindthief["summons"]) == (["strengthen"], 1)
+
+
 def test_status_shows_whether_the_lights_run(client: TestClient):
     assert client.get("/api/status").json()["lights_running"] is False  # Never started in this test
 

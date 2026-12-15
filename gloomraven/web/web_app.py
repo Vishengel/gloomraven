@@ -11,7 +11,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from gloomraven.data_model.characters import CharacterOrMonster, MonsterCharacter
 from gloomraven.data_model.element_state import Element, ElementLevel
+from gloomraven.data_model.enums import Condition, MonsterType, RoundState, TurnState
+from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GAME_PHASE_TITLES, GamePhase
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_reader import read_log_records
@@ -40,6 +43,35 @@ class SceneStatus(BaseModel):
     name: str  # The scenario, surroundings or phase whose scene it is
 
 
+class StandeeStatus(BaseModel):
+    """One monster standee on the board."""
+
+    number: int
+    health: int
+    max_health: int
+    is_elite: bool
+    conditions: list[str]
+
+
+class TurnEntry(BaseModel):
+    """A character or a monster type in X-Haven's initiative list, as the TV shows it."""
+
+    name: str  # For a character the name the players gave it in X-Haven, else its class
+    character_class: str | None  # Characters only
+    is_character: bool
+    turn_state: str  # NOT_DONE, CURRENT or DONE
+    is_ally: bool
+    conditions: list[str]  # E.g. ["poison", "strengthen"]. For a monster, see its standees
+    # Characters only: X-Haven sends no initiative for monsters, and their health is per standee
+    initiative: int | None
+    health: int | None
+    max_health: int | None
+    level: int | None
+    xp: int | None
+    summons: int
+    standees: list[StandeeStatus]  # Monsters only, by number
+
+
 class Status(BaseModel):
     x_haven_address: str
     connected_to_x_haven: bool
@@ -49,6 +81,8 @@ class Status(BaseModel):
     game_phase: GamePhase | None
     game_phase_since: datetime | None
     active_elements: dict[str, str]  # Element name to level name, e.g. {"FIRE": "HALF"}
+    choosing_initiative: bool  # While the players pick their cards, before the turns of a round are played
+    turn_order: list[TurnEntry]  # Empty without a scenario
     n_controlled_lights: int
     lights_follow_elements: bool  # False in phases without elements, see ELEMENT_PHASES
     light_scene: SceneStatus | None  # The scene the lights show while no element does. None: their own state
@@ -126,6 +160,8 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) ->
             for element, level in (game_state.element_state.items() if game_state else [])
             if level != ElementLevel.INERT
         },
+        choosing_initiative=game_state.round_state == RoundState.CHOOSE_INITIATIVE if game_state else False,
+        turn_order=_get_turn_order(game_state),
         n_controlled_lights=len(controller.light_ids) if controller else 0,
         lights_follow_elements=controller.follows_game_elements if controller else False,
         light_scene=_get_scene_status(controller),
@@ -139,6 +175,66 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) ->
         music_status=music_player.status if music_player else None,
         lights_running=controller.is_running if controller else None,
         music_running=music_player.is_running if music_player else None,
+    )
+
+
+def _get_turn_order(game_state: GameState | None) -> list[TurnEntry]:
+    if game_state is None:
+        return []
+    # A monster type without standees isn't on the board (yet), so it has no turn
+    return [
+        _get_turn_entry(item)
+        for item in game_state.current_list
+        if not isinstance(item, MonsterCharacter) or item.monster_instances
+    ]
+
+
+def _condition_words(conditions: list[Condition]) -> list[str]:
+    # The stronger kinds are the same condition to the players: wound 2 is a wound, poison 3 a poison
+    return list(dict.fromkeys(condition.name.lower().rstrip("234") for condition in conditions))
+
+
+def _get_turn_entry(item: CharacterOrMonster) -> TurnEntry:
+    if isinstance(item, MonsterCharacter):
+        return TurnEntry(
+            name=item.type,
+            character_class=None,
+            is_character=False,
+            turn_state=TurnState(item.turn_state).name,
+            is_ally=item.is_ally,
+            conditions=[],
+            initiative=None,
+            health=None,
+            max_health=None,
+            level=None,
+            xp=None,
+            summons=0,
+            standees=[
+                StandeeStatus(
+                    number=instance.standee_nr,
+                    health=instance.health,
+                    max_health=instance.max_health,
+                    is_elite=instance.type == MonsterType.ELITE,
+                    conditions=_condition_words(instance.conditions),
+                )
+                for instance in sorted(item.monster_instances, key=lambda instance: instance.standee_nr)
+            ],
+        )
+    state = item.character_state
+    return TurnEntry(
+        name=state.display or item.character_class,
+        character_class=item.character_class,
+        is_character=True,
+        turn_state=TurnState(item.turn_state).name,
+        is_ally=True,
+        conditions=_condition_words(state.conditions),
+        initiative=state.initiative,
+        health=state.health,
+        max_health=state.max_health,
+        level=state.level,
+        xp=state.xp,
+        summons=len(state.summon_list),
+        standees=[],
     )
 
 
