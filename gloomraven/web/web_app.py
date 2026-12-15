@@ -191,8 +191,15 @@ def _get_turn_order(game_state: GameState | None) -> list[TurnEntry]:
 
 
 def _condition_words(conditions: list[Condition]) -> list[str]:
-    # The stronger kinds are the same condition to the players: wound 2 is a wound, poison 3 a poison
-    return list(dict.fromkeys(condition.name.lower().rstrip("234") for condition in conditions))
+    # The stronger kinds are the same condition to the players: wound 2 is a wound, poison 3 a poison. The conditions
+    # that stand for a character (an escort's target) mean nothing on their own, so they are left out
+    return list(
+        dict.fromkeys(
+            condition.name.lower().rstrip("234")
+            for condition in conditions
+            if not condition.name.startswith("CHARACTER")
+        )
+    )
 
 
 def _get_turn_entry(item: CharacterOrMonster) -> TurnEntry:
