@@ -473,6 +473,15 @@
       </div>
     </section>
     <section>
+      <h2>Light shows</h2>
+      <div id="light-shows-toggle"></div>
+      <div class="link-row">
+        <button class="link try-show" data-show="combat_start">Try the combat start</button>
+        <button class="link try-show" data-show="victory">Try the victory</button>
+      </div>
+      <div id="light-show-message" class="muted detail" role="status"></div>
+    </section>
+    <section>
       <h2>Element colours</h2>
       <div id="element-colors"></div>
       <div id="element-colors-message" class="muted detail" role="status"></div>
@@ -996,6 +1005,7 @@
     settings = result;
     const { values, json_schema } = result;
     const fields = Object.entries(json_schema.properties)
+      .filter(([key]) => key !== "light_shows")  // In its own section
       .filter(([, field]) => !field.modes || field.modes.includes(values.light_mode))
       .map(([key, field]) => {
         if (field.type === "integer" && "minimum" in field && "maximum" in field) return settingSlider(key, field, values[key]);
@@ -1006,6 +1016,7 @@
       })
       .filter(Boolean);
     byId("settings").replaceChildren(...fields);
+    byId("light-shows-toggle").replaceChildren(settingToggle("light_shows", json_schema.properties.light_shows, values.light_shows));
     renderElementColors();
     renderScenes();
     renderMusic();
@@ -1470,6 +1481,20 @@
   }
 
   byId("stop-demo").addEventListener("click", () => callDemoApi("DELETE"));
+
+  // Trying out a light show, also while they're switched off
+
+  for (const button of document.querySelectorAll("button.try-show")) {
+    button.addEventListener("click", async () => {
+      try {
+        const response = await fetch(`/api/light-show/${button.dataset.show}`, { method: "PUT" });
+        if (!response.ok) throw new Error((await response.json()).detail ?? response.statusText);
+        byId("light-show-message").textContent = "";
+      } catch (error) {
+        byId("light-show-message").textContent = `Failed: ${error.message}`;
+      }
+    });
+  }
 
   // Trying out a scene on the lights for a while, from its editor
 
