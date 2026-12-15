@@ -177,6 +177,14 @@ def test_victory_without_lights_still_works(client_without_lights: TestClient):
     assert client_without_lights.post("/api/victory").status_code == 204
 
 
+def test_status_shows_when_the_scenario_was_won(client_without_lights: TestClient):
+    assert client_without_lights.get("/api/status").json()["victory_at"] is None
+
+    client_without_lights.post("/api/victory")
+
+    assert client_without_lights.get("/api/status").json()["victory_at"] is not None
+
+
 def test_try_out_a_light_show(client: TestClient):
     assert client.put("/api/light-show/combat_start").status_code == 204
     assert client.put("/api/light-show/fireworks").status_code == 422
