@@ -152,6 +152,11 @@ class Settings(BaseModel):
         title="Living elements",
         description="Fire flickers and dark breathes. This sends a lot more to the bulbs",
     )
+    light_shows: bool = Field(
+        default=True,
+        title="Light shows",
+        description="A short show on the lights when combat starts and when you press Victory",
+    )
     element_colors: ElementColors = Field(default_factory=ElementColors, title="Element colours")
     light_scenes: LightScenes = Field(default_factory=LightScenes, title="Light scenes")
     music: MusicSettings = Field(default_factory=MusicSettings, title="Music")
