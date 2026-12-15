@@ -201,6 +201,25 @@
     .standee.elite .base { border-color: #d6a644; color: #e8c47a; }
     .standee .conditions { font-size: 22px; }
 
+    /* Wrap-up: what the scenario brought each of the party, in big bronze figures */
+    #wrapup { position: absolute; inset: 0; display: none; }
+    #stage.wrapup #wrapup { display: block; }
+    #stage.wrapup #title, #stage.wrapup #elements { display: none; }
+    #wrapup .head { position: absolute; top: 140px; left: 120px; right: 120px; text-align: center; }
+    #wrapup .from { font-size: 40px; font-style: italic; color: var(--muted); }
+    #wrapup h1 { margin: 0 0 22px; font: 500 var(--size, 128px)/1.05 var(--serif); white-space: nowrap; }
+    #gains {
+      position: absolute; top: 470px; left: 160px; right: 160px; display: flex; justify-content: center; gap: 120px;
+      margin: 0; padding: 0; list-style: none;
+    }
+    .gain { display: grid; justify-items: center; gap: 4px; min-width: 0; text-align: center; }
+    .gain .who { font-size: 54px; white-space: nowrap; }
+    .gain .who .class { font-size: 36px; color: var(--muted); }
+    .gain .who .level { display: block; font-size: 26px; color: var(--muted); }
+    .gain .figure { display: grid; justify-items: center; margin-top: 22px; }
+    .gain .figure b { font: 600 92px/1 var(--serif); color: #e2c48a; }
+    .gain .figure span { font-size: 28px; color: var(--muted); }
+
     /* A new chapter: for a few seconds after the phase moves on, the phase is the heading of a page of its own */
     #chapter {
       position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; gap: 34px; text-align: center;
@@ -249,6 +268,15 @@
     <section class="page"><h2>Enemies</h2><ol id="foes"></ol></section>
   </div>
   <ol id="phases" aria-label="The story so far"></ol>
+
+  <section id="wrapup">
+    <div class="head">
+      <div class="from">Homeward from</div>
+      <h1 id="wrapup-scenario"></h1>
+      <div class="divider" aria-hidden="true"><svg><use href="#ornament"/></svg></div>
+    </div>
+    <ol id="gains" aria-label="What the scenario brought"></ol>
+  </section>
 
   <section id="chapter" aria-live="polite">
     <svg class="raven" aria-hidden="true"><use href="#raven"/></svg>
@@ -423,6 +451,28 @@
     );
   }
 
+  // Wrap-up: the experience each character earned in the scenario, as X-Haven counted it
+
+  function renderWrapUp(status) {
+    const heroes = status.turn_order.filter((entry) => entry.is_character);
+    const { name } = splitScenario(status.scenario);
+    const shown = status.game_phase === "wrap_up" && heroes.length > 0 && name !== null;
+    byId("stage").classList.toggle("wrapup", shown);
+    if (!shown) return;
+    if (byId("wrapup-scenario").textContent !== name) {
+      byId("wrapup-scenario").textContent = name;
+      fitHeading(byId("wrapup-scenario"), 128);
+    }
+    byId("gains").replaceChildren(...heroes.map((hero) => element("li", { className: "gain" }, [
+      element("div", { className: "who" }, [
+        ...heroName(hero), element("small", { className: "level", textContent: `level ${hero.level}` }),
+      ]),
+      element("div", { className: "figure" }, [
+        element("b", { textContent: `+${hero.xp}` }), element("span", { textContent: "experience" }),
+      ]),
+    ])));
+  }
+
   // Phases: the list comes from the server, so it is defined in one place
 
   let phases = [];
@@ -463,6 +513,7 @@
 
   function render(status) {
     renderCombat(status);
+    renderWrapUp(status);
     renderScenario(status);
     updateElements(status.demo_elements ?? status.active_elements);
     renderPhases(status.game_phase, status.game_phase_since);
