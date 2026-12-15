@@ -114,6 +114,16 @@ def test_status_shows_an_unreadable_game_state(tmp_path: Path):
     assert actual["game_state_error"] == manager.game_state_error
 
 
+def test_tv_screen_is_picked_on_the_phone(client_without_lights: TestClient):
+    before = client_without_lights.get("/api/status").json()
+
+    actual = client_without_lights.put("/api/tv", json={"screen": "dark"}).json()
+
+    assert before["tv_screen"] == "game"
+    assert actual["tv_screen"] == "dark"
+    assert client_without_lights.get("/api/status").json()["tv_screen"] == "dark"
+
+
 def test_status_shows_the_turn_order(tmp_path: Path):
     x_haven_client = XHavenClient("127.0.0.1", 4567)
     manager = GloomravenManager(x_haven_client, None)

@@ -289,6 +289,10 @@
       content: ""; flex: none; width: 5px; height: 5px; transform: translateY(-2px) rotate(45deg); background: var(--bronze-dim);
     }
     #table-margin .swatch-dot { align-self: center; }
+    /* What the TV shows: a choice of three, the one on the TV in bronze without underline */
+    #tv-switch { flex-wrap: wrap; }
+    #tv-switch button.link { min-height: 44px; padding: 0 4px; color: var(--muted); }
+    #tv-switch button.link[aria-pressed=true] { color: var(--bronze); font-weight: 600; text-decoration: none; }
     #lights { margin-top: 10px; }
 
     .setting { display: grid; gap: 4px; padding: 6px 0; }
@@ -446,6 +450,11 @@
       <div id="lights"></div>
       <div id="scene-now" hidden></div>
       <div id="music-status" hidden></div>
+      <div id="tv-switch" role="group" aria-label="What the TV shows">TV:
+        <button class="link" data-screen="game">Game</button>
+        <button class="link" data-screen="dark">Dark</button>
+        <button class="link" data-screen="raven">Raven</button>
+      </div>
     </section>
   </div>
 
@@ -692,6 +701,7 @@
     renderPhases(status.game_phase, status.game_phase_since);
     byId("music-status").hidden = status.music_status === null;
     byId("music-status").textContent = status.music_status ?? "";
+    renderTvSwitch(status.tv_screen);
   }
 
   // X-Haven names a scenario like "#34 Scorched Summit": the number goes above the name
@@ -762,6 +772,31 @@
   }
 
   byId("victory").addEventListener("click", declareVictory);
+
+  // What the TV shows
+
+  function renderTvSwitch(screen) {
+    for (const button of byId("tv-switch").querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.screen === screen));
+    }
+  }
+
+  async function setTvScreen(screen) {
+    renderTvSwitch(screen);  // Right away, the TV follows within a second
+    try {
+      const response = await fetch("/api/tv", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ screen }),
+      });
+      if (!response.ok) throw new Error((await response.json()).detail ?? response.statusText);
+      render(await response.json());
+    } catch (error) {
+      showToast(`The TV didn't switch: ${error.message}`, true);
+    }
+  }
+
+  for (const button of byId("tv-switch").querySelectorAll("button")) {
+    button.addEventListener("click", () => setTvScreen(button.dataset.screen));
+  }
 
   async function loadPhases() {
     const response = await fetch("/api/phases");

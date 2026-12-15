@@ -233,6 +233,32 @@
     .gain .figure b { font: 600 92px/1 var(--serif); color: #e2c48a; }
     .gain .figure span { font-size: 28px; color: var(--muted); }
 
+    /* The TV switch on the phone: Dark lowers a black curtain over everything, Raven shows a calm waiting page */
+    #curtain {
+      position: absolute; inset: 0; z-index: 5; background: #000;
+      opacity: 0; visibility: hidden; transition: opacity 1.5s, visibility 0s 1.5s;
+    }
+    #stage[data-screen=dark] #curtain { opacity: 1; visibility: visible; transition: opacity 1.5s; }
+    #raven-page {
+      position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 30px;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.9 0 0 0 0 0.75 0 0 0 0 0.55 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse 120% 90% at 50% 45%, #211814, var(--bg));
+      opacity: 0; visibility: hidden; transition: opacity 1.5s, visibility 0s 1.5s;
+    }
+    #stage[data-screen=raven] #raven-page { opacity: 1; visibility: visible; transition: opacity 1.5s; }
+    /* The raven breathes: its bronze glow swells and fades, slowly */
+    #raven-page svg { width: 260px; height: 260px; fill: var(--bronze); animation: breathe 6s ease-in-out infinite; }
+    @keyframes breathe {
+      0%, 100% { filter: drop-shadow(0 0 0 rgb(195 154 91 / 0)); }
+      50% { filter: drop-shadow(0 0 36px rgb(195 154 91 / 0.45)); }
+    }
+    #raven-page h1 {
+      margin: 0; font: 500 96px/1 var(--serif); font-variant-caps: all-small-caps; letter-spacing: 0.1em; color: var(--bronze);
+    }
+    #raven-page .divider { width: 520px; }
+    @media (prefers-reduced-motion: reduce) { #raven-page svg { animation: none; } }
+
     /* A new chapter: for a few seconds after the phase moves on, the phase is the heading of a page of its own */
     #chapter {
       position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; gap: 34px; text-align: center;
@@ -291,6 +317,13 @@
     </div>
     <ol id="gains" aria-label="What the scenario brought"></ol>
   </section>
+
+  <div id="raven-page" aria-hidden="true">
+    <svg><use href="#raven"/></svg>
+    <h1>Gloomraven</h1>
+    <div class="divider"><svg><use href="#ornament"/></svg></div>
+  </div>
+  <div id="curtain" aria-hidden="true"></div>
 
   <section id="chapter" aria-live="polite">
     <svg class="raven" aria-hidden="true"><use href="#raven"/></svg>
@@ -574,6 +607,7 @@
   // Status
 
   function render(status) {
+    byId("stage").dataset.screen = status.tv_screen;
     renderCombat(status);
     renderWrapUp(status);
     renderScenario(status);
