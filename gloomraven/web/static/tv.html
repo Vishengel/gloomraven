@@ -125,9 +125,19 @@
     #phases li.done { color: #7a6d60; }
     #phases li.done::before { background: var(--bronze-dim); }
     #phases li[aria-current=step] { font-size: 34px; font-weight: 500; color: var(--text); }
-    #phases li[aria-current=step]::before {
-      width: 22px; height: 22px; margin-top: 4px; border: 0; border-radius: 3px; rotate: 45deg; background: var(--bronze);
-      box-shadow: 0 0 0 6px var(--bg), 0 0 0 8px var(--bronze-dim);
+    #phases li[aria-current=step]::before { width: 22px; height: 22px; margin-top: 4px; border: 0; background: none; }
+    /* The bronze diamond of the current phase. It travels along the route when the story moves on, and the
+       waypoint it arrives at flares up once */
+    #route-marker {
+      position: absolute; top: 0; left: 0; width: 22px; height: 22px; border-radius: 3px; rotate: 45deg;
+      background: var(--bronze); box-shadow: 0 0 0 6px var(--bg), 0 0 0 8px var(--bronze-dim);
+      opacity: 0; transition: translate 2.2s cubic-bezier(0.65, 0, 0.35, 1), opacity 0.6s;
+    }
+    #route-marker.placed { opacity: 1; }
+    #route-marker.still { transition: opacity 0.6s; }
+    #route-marker.arrived { animation: flare 1.6s ease-out; }
+    @keyframes flare {
+      30% { box-shadow: 0 0 0 6px var(--bg), 0 0 0 8px var(--bronze), 0 0 46px 14px rgb(226 196 138 / 0.55); }
     }
     .since { position: absolute; top: 84px; white-space: nowrap; font-size: 22px; font-weight: 400; color: var(--muted); }
 
@@ -138,7 +148,7 @@
     #combat-head div { margin-top: 6px; font-size: 32px; color: var(--muted); }
     #combat-head b { font-size: 38px; font-weight: 600; color: var(--bronze); }
     #stage.combat #combat-head { display: block; }
-    #stage.combat #title, #stage.combat #phases, #stage.combat .masthead { display: none; }
+    #stage.combat #title, #stage.combat .masthead { display: none; }
     #combat-head .number { font-variant-caps: small-caps; letter-spacing: 0.06em; }
     #stage.combat #elements {
       top: 218px; display: flex; gap: 30px; padding: 14px 36px; border-radius: 40px;
@@ -150,7 +160,7 @@
     #stage.combat .rune { inset: 15px; width: 28px; height: 28px; stroke-width: 1.5; }
     #stage.combat .well small { display: none; }
 
-    #book { position: absolute; top: 340px; bottom: 76px; left: 90px; right: 90px; display: none; grid-template-columns: 1fr 1fr; }
+    #book { position: absolute; top: 330px; bottom: 200px; left: 90px; right: 90px; display: none; grid-template-columns: 1fr 1fr; }
     #stage.combat #book { display: grid; }
     /* The spine of the book between the pages */
     #book::before {
@@ -171,7 +181,7 @@
     #book.choosing li.DONE { opacity: 1; }
     #book.choosing li::before, #book.choosing .initiative { visibility: hidden; }
 
-    .hero { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: baseline; column-gap: 18px; padding: 16px 0 18px; }
+    .hero { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: baseline; column-gap: 18px; padding: 10px 0 12px; }
     .hero .initiative { font-size: 40px; color: var(--bronze-dim); text-align: right; }
     .hero .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 46px; }
     .hero .who .class { font-size: 30px; color: var(--muted); font-weight: 400; }
@@ -187,7 +197,7 @@
     .CURRENT .initiative { color: var(--bronze); }
     .CURRENT .who, .CURRENT .foe-name { font-weight: 600; color: #f6eedf; }
 
-    .foe { padding: 14px 0 16px; }
+    .foe { padding: 10px 0 12px; }
     .foe-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 40px; font-style: italic; color: #d6c8b6; }
     .foe-name small { margin-left: 12px; font-size: 24px; font-style: normal; color: var(--muted); }
     .standees { display: flex; flex-wrap: wrap; gap: 10px 30px; margin-top: 8px; }
@@ -268,6 +278,7 @@
     <section class="page"><h2>Enemies</h2><ol id="foes"></ol></section>
   </div>
   <ol id="phases" aria-label="The story so far"></ol>
+  <div id="route-marker" aria-hidden="true"></div>
 
   <section id="wrapup">
     <div class="head">
@@ -490,12 +501,41 @@
       }
       return item;
     }));
+    if (!markerWaits) placeMarker(false);
   }
+
+  // Put the marker on the current waypoint. With travel, it glides there along the route and flares on arrival
+  let markerPhase = null;
+
+  function placeMarker(travel) {
+    const marker = byId("route-marker");
+    const current = byId("phases").querySelector("[aria-current=step]");
+    if (!current) {
+      marker.classList.remove("placed");
+      markerPhase = null;
+      return;
+    }
+    const phase = current.firstChild.textContent;
+    if (phase === markerPhase) return;  // Also keeps a journey going that the next status would cut short
+    // offsetLeft and offsetTop are in the stage's own pixels, so the scaling of the stage doesn't matter
+    const x = byId("phases").offsetLeft + current.offsetLeft + current.offsetWidth / 2 - 11;
+    const y = byId("phases").offsetTop + current.offsetTop + 4;
+    marker.classList.toggle("still", !travel || markerPhase === null);
+    marker.style.translate = `${x}px ${y}px`;
+    marker.classList.add("placed");
+    if (travel && markerPhase !== null) {
+      marker.classList.remove("arrived");
+      setTimeout(() => marker.classList.add("arrived"), 2000);
+    }
+    markerPhase = phase;
+  }
+
 
   // A new chapter
 
   let shownPhase;  // undefined until the first status: opening the page shows no chapter
   let chapterTimeout = null;
+  let markerWaits = false;  // The marker waits for the chapter page to fade, so the table sees it travel
 
   function showChapter(phase, scenario) {
     const chapter = CHAPTERS[phase];
@@ -504,9 +544,16 @@
     byId("chapter-title").textContent = chapter.title ?? name ?? "A New Scenario";
     byId("chapter-text").textContent = chapter.text ?? name ?? "";
     byId("chapter").classList.add("shown");
+    markerWaits = true;
     fitHeading(byId("chapter-title"), 200);
     clearTimeout(chapterTimeout);
-    chapterTimeout = setTimeout(() => byId("chapter").classList.remove("shown"), CHAPTER_SECONDS * 1000);
+    chapterTimeout = setTimeout(() => {
+      byId("chapter").classList.remove("shown");
+      setTimeout(() => {  // Once the chapter page has faded
+        placeMarker(true);
+        markerWaits = false;
+      }, 900);
+    }, CHAPTER_SECONDS * 1000);
   }
 
   // Status
@@ -516,11 +563,12 @@
     renderWrapUp(status);
     renderScenario(status);
     updateElements(status.demo_elements ?? status.active_elements);
-    renderPhases(status.game_phase, status.game_phase_since);
+    // The chapter first: while it shows, the route marker waits to travel
     if (shownPhase !== undefined && status.game_phase !== shownPhase && status.game_phase !== null) {
       showChapter(status.game_phase, status.scenario);
     }
     shownPhase = status.game_phase;
+    renderPhases(status.game_phase, status.game_phase_since);
 
     byId("music").hidden = !status.music_status;
     byId("music").textContent = status.music_status ?? "";
