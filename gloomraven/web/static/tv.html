@@ -131,6 +131,76 @@
     }
     .since { position: absolute; top: 84px; white-space: nowrap; font-size: 22px; font-weight: 400; color: var(--muted); }
 
+    /* In combat the screen opens like a book: the party on the left page, the foes on the right, the scenario as the
+       running head and the element board as a narrow strip under it */
+    #combat-head { position: absolute; top: 52px; left: 120px; right: 120px; display: none; text-align: center; }
+    #combat-head h1 { margin: 0; font: 500 84px/1.05 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #combat-head div { margin-top: 6px; font-size: 32px; color: var(--muted); }
+    #combat-head b { font-size: 38px; font-weight: 600; color: var(--bronze); }
+    #stage.combat #combat-head { display: block; }
+    #stage.combat #title, #stage.combat #phases, #stage.combat .masthead { display: none; }
+    #combat-head .number { font-variant-caps: small-caps; letter-spacing: 0.06em; }
+    #stage.combat #elements {
+      top: 218px; display: flex; gap: 30px; padding: 14px 36px; border-radius: 40px;
+      box-shadow: inset 0 3px 8px rgb(0 0 0 / 0.7), inset 0 -2px 0 #4a3828;
+    }
+    #stage.combat .well { display: flex; align-items: center; gap: 12px; font-size: 26px; }
+    #stage.combat .pit { width: 58px; height: 58px; box-shadow: inset 0 5px 9px rgb(0 0 0 / 0.85), 0 2px 0 #3d2e22; }
+    #stage.combat .FULL .pit { box-shadow: inset 0 3px 8px rgb(0 0 0 / 0.45), 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
+    #stage.combat .rune { inset: 15px; width: 28px; height: 28px; stroke-width: 1.5; }
+    #stage.combat .well small { display: none; }
+
+    #book { position: absolute; top: 340px; bottom: 76px; left: 90px; right: 90px; display: none; grid-template-columns: 1fr 1fr; }
+    #stage.combat #book { display: grid; }
+    /* The spine of the book between the pages */
+    #book::before {
+      content: ""; position: absolute; left: 50%; top: 10px; bottom: 10px; width: 2px;
+      background: linear-gradient(transparent, var(--edge) 15%, var(--edge) 85%, transparent);
+    }
+    .page { min-width: 0; padding: 0 64px; overflow: hidden; }
+    .page h2 { margin: 0 0 18px; display: flex; align-items: center; gap: 16px; font: 600 30px var(--serif); font-variant-caps: small-caps; letter-spacing: 0.06em; color: var(--bronze); }
+    .page h2::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, var(--bronze-dim), transparent); }
+    .page ol { margin: 0; padding: 0; list-style: none; }
+    .page li { position: relative; border-bottom: 1px solid rgb(255 255 255 / 0.05); transition: opacity 0.8s; }
+    .page li.DONE { opacity: 0.45; }
+    /* Whose turn it is: a bronze diamond in the margin */
+    .page li.CURRENT::before {
+      content: ""; position: absolute; left: -38px; top: 36px; width: 16px; height: 16px; rotate: 45deg; background: var(--bronze);
+      box-shadow: 0 0 0 5px var(--bg), 0 0 0 7px var(--bronze-dim);
+    }
+    #book.choosing li.DONE { opacity: 1; }
+    #book.choosing li::before, #book.choosing .initiative { visibility: hidden; }
+
+    .hero { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: baseline; column-gap: 18px; padding: 16px 0 18px; }
+    .hero .initiative { font-size: 40px; color: var(--bronze-dim); text-align: right; }
+    .hero .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 46px; }
+    .hero .who .class { font-size: 30px; color: var(--muted); font-weight: 400; }
+    .hero .health { font-size: 40px; text-align: right; }
+    .hero .health small, .standee small { color: var(--muted); }
+    .hero .health small { font-size: 28px; }
+    .hero .bar { grid-column: 2 / 4; height: 4px; margin: 6px 0 8px; border-radius: 2px; background: #2a201a; overflow: hidden; }
+    .hero .bar i { display: block; height: 100%; background: linear-gradient(90deg, #8a6a3e, var(--bronze)); transition: width 1s; }
+    .hero .line { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 0 26px; font-size: 26px; color: var(--muted); }
+    .conditions { color: #cdbfae; font-variant-caps: small-caps; letter-spacing: 0.05em; }
+    .low, .low small { color: #d9705f !important; }
+    .hero .bar.low i { background: linear-gradient(90deg, #8a3f33, #d9705f); }
+    .CURRENT .initiative { color: var(--bronze); }
+    .CURRENT .who, .CURRENT .foe-name { font-weight: 600; color: #f6eedf; }
+
+    .foe { padding: 14px 0 16px; }
+    .foe-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 40px; font-style: italic; color: #d6c8b6; }
+    .foe-name small { margin-left: 12px; font-size: 24px; font-style: normal; color: var(--muted); }
+    .standees { display: flex; flex-wrap: wrap; gap: 10px 30px; margin-top: 8px; }
+    /* A standee as its numbered base: a white ring for a normal monster, a gold ring for an elite, like on the board */
+    .standee { display: inline-flex; align-items: center; gap: 10px; font-size: 30px; }
+    .standee small { font-size: 22px; }
+    .standee .base {
+      display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 3px solid #d8d0c4;
+      font-size: 24px; font-weight: 600; font-variant-numeric: lining-nums; color: var(--text);
+    }
+    .standee.elite .base { border-color: #d6a644; color: #e8c47a; }
+    .standee .conditions { font-size: 22px; }
+
     /* A new chapter: for a few seconds after the phase moves on, the phase is the heading of a page of its own */
     #chapter {
       position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; gap: 34px; text-align: center;
@@ -173,6 +243,11 @@
   </div>
 
   <div id="elements" role="list" aria-label="Elements"></div>
+  <div id="combat-head"><h1 id="combat-scenario"></h1><div id="combat-round"></div></div>
+  <div id="book">
+    <section class="page"><h2>The party</h2><ol id="party"></ol></section>
+    <section class="page"><h2>Enemies</h2><ol id="foes"></ol></section>
+  </div>
   <ol id="phases" aria-label="The story so far"></ol>
 
   <section id="chapter" aria-live="polite">
@@ -286,6 +361,68 @@
     byId("round").replaceChildren("Round ", element("b", { textContent: round ?? "" }));
   }
 
+  // Combat: the party and the foes, in the order of their turns
+
+  const LOW_HEALTH = 1 / 3;  // At or under a third of their health a figure shows in red
+
+  const isLow = (health, maxHealth) => health <= Math.max(1, Math.floor(maxHealth * LOW_HEALTH));
+
+  // The name the players gave their character, with the class after it: "Grimnir (Brute)"
+  function heroName({ name, character_class: characterClass }) {
+    return !characterClass || name === characterClass
+      ? [name]
+      : [name, element("small", { className: "class", textContent: ` (${characterClass})` })];
+  }
+
+  function heroItem(entry) {
+    const low = isLow(entry.health, entry.max_health);
+    const width = `${Math.round(100 * entry.health / Math.max(1, entry.max_health))}%`;
+    const line = [element("span", { textContent: `level ${entry.level} · ${entry.xp} xp` })];
+    if (entry.summons) line.push(element("span", { textContent: `${entry.summons} summon${entry.summons === 1 ? "" : "s"}` }));
+    if (entry.conditions.length) line.push(element("span", { className: "conditions", textContent: entry.conditions.join(", ") }));
+    return element("li", { className: `hero ${entry.turn_state}` }, [
+      element("span", { className: "initiative", textContent: entry.initiative }),
+      element("span", { className: "who" }, heroName(entry)),
+      element("span", { className: `health${low ? " low" : ""}` }, [`${entry.health} `, element("small", { textContent: `of ${entry.max_health}` })]),
+      element("div", { className: `bar${low ? " low" : ""}` }, [Object.assign(element("i"), { style: `width: ${width}` })]),
+      element("div", { className: "line" }, line),
+    ]);
+  }
+
+  function standeeItem(standee) {
+    const low = isLow(standee.health, standee.max_health);
+    const children = [
+      element("span", { className: "base", textContent: standee.number }),
+      `${standee.health}`,
+      element("small", { textContent: `/${standee.max_health}` }),
+    ];
+    if (standee.conditions.length) children.push(element("span", { className: "conditions", textContent: standee.conditions.join(", ") }));
+    return element("span", { className: `standee${standee.is_elite ? " elite" : ""}${low ? " low" : ""}` }, children);
+  }
+
+  function foeItem(entry) {
+    const name = element("div", { className: "foe-name", textContent: entry.name });
+    if (entry.is_ally) name.append(element("small", { textContent: "ally" }));
+    return element("li", { className: `foe ${entry.turn_state}` }, [
+      name, element("div", { className: "standees" }, entry.standees.map(standeeItem)),
+    ]);
+  }
+
+  function renderCombat(status) {
+    const shown = status.game_phase === "scenario_combat" && status.turn_order.length > 0;
+    byId("stage").classList.toggle("combat", shown);
+    if (!shown) return;
+    byId("book").classList.toggle("choosing", status.choosing_initiative);
+    byId("party").replaceChildren(...status.turn_order.filter((entry) => entry.is_character).map(heroItem));
+    byId("foes").replaceChildren(...status.turn_order.filter((entry) => !entry.is_character).map(foeItem));
+    const { number, name } = splitScenario(status.scenario);
+    byId("combat-scenario").textContent = name ?? "";
+    byId("combat-round").replaceChildren(
+      ...(number === null ? [] : [element("span", { className: "number", textContent: `Scenario ${number}` }), " · "]),
+      "Round ", element("b", { textContent: status.round ?? "" }),
+    );
+  }
+
   // Phases: the list comes from the server, so it is defined in one place
 
   let phases = [];
@@ -325,6 +462,7 @@
   // Status
 
   function render(status) {
+    renderCombat(status);
     renderScenario(status);
     updateElements(status.demo_elements ?? status.active_elements);
     renderPhases(status.game_phase, status.game_phase_since);
