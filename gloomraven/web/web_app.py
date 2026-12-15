@@ -22,6 +22,7 @@ from gloomraven.music.music_player import MusicPlayer
 from gloomraven.music.spotify_client import SpotifyError, SpotifyNotAuthorizedError, SpotifyPlaylist
 from gloomraven.settings import ElementColor, LightScene, Settings, SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
+from gloomraven.smartlight_control.light_shows import LightShow
 from gloomraven.smartlight_control.scenes import SceneSource
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     AvailableLight,
@@ -311,6 +312,16 @@ def create_app(
     def set_game_phase(request: GamePhaseRequest) -> Status:
         manager.set_game_phase(request.phase)
         return _get_status(manager, music_player)
+
+    @app.post("/api/victory", status_code=204)
+    def declare_victory() -> None:
+        """Celebrate the scenario that was just won, e.g. with a light show."""
+        manager.declare_victory()
+
+    @app.put("/api/light-show/{show}", status_code=204)
+    def play_light_show(show: LightShow) -> None:
+        """Play a light show to try it out, also when the light shows are switched off."""
+        _get_controller(manager).play_show(show)
 
     @app.get("/api/music/playlists")
     def get_playlists(refresh: bool = False) -> list[SpotifyPlaylist]:

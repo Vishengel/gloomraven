@@ -146,3 +146,33 @@ def test_the_fonts_are_served(client: TestClient):
     actual = client.get("/static/fonts/eb-garamond.woff2")
 
     assert actual.status_code == 200
+
+
+def test_victory_tells_the_listeners(tmp_path: Path, smartlight_client: FakeSmartlightClient):
+    manager = GloomravenManager(XHavenClient("127.0.0.1", 4567), smartlight_client)
+    won: list[bool] = []
+    manager.add_scenario_won_listener(_ScenarioWonRecorder(won))
+    client = _create_test_client(tmp_path, smartlight_client, manager)
+
+    actual = client.post("/api/victory")
+
+    assert actual.status_code == 204
+    assert won == [True]
+    assert manager.smartlight_controller is not None and manager.smartlight_controller._show is not None
+
+
+def test_victory_without_lights_still_works(client_without_lights: TestClient):
+    assert client_without_lights.post("/api/victory").status_code == 204
+
+
+def test_try_out_a_light_show(client: TestClient):
+    assert client.put("/api/light-show/combat_start").status_code == 204
+    assert client.put("/api/light-show/fireworks").status_code == 422
+
+
+class _ScenarioWonRecorder:
+    def __init__(self, won: list[bool]):
+        self.won = won
+
+    def on_scenario_won(self) -> None:
+        self.won.append(True)

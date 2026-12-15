@@ -5,7 +5,7 @@ from contextlib import nullcontext
 from datetime import UTC, datetime
 
 from gloomraven.data_model.game_state import GameState
-from gloomraven.game_phase import GamePhase, GamePhaseListener
+from gloomraven.game_phase import GamePhase, GamePhaseListener, ScenarioWonListener
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import UnreadableGameStateError, XHavenClient
 from gloomraven.log_config import start_update
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
@@ -36,8 +36,10 @@ class GloomravenManager:
         self.game_phase: GamePhase | None = None  # Set from the web UI; X-Haven doesn't know the phase
         self.game_phase_since: datetime | None = None  # When the game moved to this phase
         self._game_phase_listeners: list[GamePhaseListener] = []
+        self._scenario_won_listeners: list[ScenarioWonListener] = []
         if self.smartlight_controller:
             self.add_game_phase_listener(self.smartlight_controller)
+            self.add_scenario_won_listener(self.smartlight_controller)
 
     def run(self) -> None:
         """
@@ -88,6 +90,14 @@ class GloomravenManager:
 
     def add_game_phase_listener(self, listener: GamePhaseListener) -> None:
         self._game_phase_listeners.append(listener)
+
+    def add_scenario_won_listener(self, listener: ScenarioWonListener) -> None:
+        self._scenario_won_listeners.append(listener)
+
+    def declare_victory(self) -> None:
+        logger.info("Scenario %s is won", self.last_game_state.scenario if self.last_game_state else None)
+        for listener in self._scenario_won_listeners:
+            listener.on_scenario_won()
 
     def set_game_phase(self, game_phase: GamePhase) -> None:
         """Tell the listeners, also when the phase stays the same: picking it again e.g. restarts the music."""

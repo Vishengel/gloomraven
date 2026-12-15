@@ -35,3 +35,14 @@ class GamePhaseListener(Protocol):
         This runs on the web UI's thread, so return quickly and leave slow work to your own thread. Handle your own
         errors: one listener failing must not keep the others from hearing about the change.
         """
+
+
+class ScenarioWonListener(Protocol):
+    """Something that celebrates a won scenario, like the lights or a sound."""
+
+    def on_scenario_won(self) -> None:
+        """
+        React to Victory being pressed in the web UI. X-Haven doesn't know whether a scenario is won.
+
+        The same rules as for GamePhaseListener.on_game_phase_set apply: return quickly and handle your own errors.
+        """
