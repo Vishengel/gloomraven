@@ -235,9 +235,9 @@
       width: 12px; height: 12px; border: 0; border-radius: 2px; transform: rotate(45deg);
       background: var(--bronze); box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--bronze-dim);
     }
-    #next-phase {
-      display: block; margin: 12px 0 0 33px; padding: 9px 22px;
-      font-size: 1.05rem; font-variant-caps: small-caps; letter-spacing: 0.05em;
+    #story-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0 33px; }
+    #story-buttons button {
+      flex: none; padding: 9px 22px; font-size: 1.05rem; font-variant-caps: small-caps; letter-spacing: 0.05em;
     }
     #phase-message, #music-message { margin-top: 6px; }
 
@@ -429,7 +429,11 @@
     <section>
       <h2>The story so far</h2>
       <ol id="phases"></ol>
-      <button id="next-phase" hidden></button>
+      <div id="story-buttons">
+        <button id="next-phase" hidden></button>
+        <!-- X-Haven doesn't know when a scenario is won, so the table says so -->
+        <button id="victory" class="secondary" hidden>Victory</button>
+      </div>
       <div id="phase-message" class="muted detail" role="status"></div>
     </section>
     <section>
@@ -711,6 +715,7 @@
       button.addEventListener("click", () => setPhase(phase));
       return element("li", { className: index < currentIndex ? "done" : "" }, [button]);
     }));
+    byId("victory").hidden = currentPhase !== "scenario_combat";
     // Sessions mostly move one phase forward at a time. Wrap-up is the last
     const next = phases[currentIndex + 1];
     byId("next-phase").hidden = !next;
@@ -736,6 +741,18 @@
       byId("phase-message").textContent = `Failed: ${error.message}`;
     }
   }
+
+  async function declareVictory() {
+    try {
+      const response = await fetch("/api/victory", { method: "POST" });
+      if (!response.ok) throw new Error((await response.json()).detail ?? response.statusText);
+      byId("phase-message").textContent = "Victory!";
+    } catch (error) {
+      byId("phase-message").textContent = `Failed: ${error.message}`;
+    }
+  }
+
+  byId("victory").addEventListener("click", declareVictory);
 
   async function loadPhases() {
     const response = await fetch("/api/phases");
