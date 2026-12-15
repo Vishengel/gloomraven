@@ -6,7 +6,7 @@ from threading import Thread
 from typing import Annotated, Any
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -31,11 +31,13 @@ from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
 )
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import SupportedBrands
 from gloomraven.smartlight_control.smartlight_controller import SmartlightController
+from gloomraven.sounds.sound_player import SoundError, SoundPlayer, UnknownSoundError
 from gloomraven.web.config import CONFIG
 
 logger = logging.getLogger(__name__)
 
 STATIC_PATH = Path(__file__).parent / "static"
+MAX_SOUND_FILE_BYTES = 20_000_000  # Plenty for a fanfare, too little to fill the Pi's SD card by mistake
 
 
 class SceneStatus(BaseModel):
@@ -280,6 +282,7 @@ def create_app(
     light_selection_store: LightSelectionStore,
     settings_store: SettingsStore,
     music_player: MusicPlayer | None,
+    sound_player: SoundPlayer,
 ) -> FastAPI:
     app = FastAPI(title="Gloomraven")
 
@@ -324,6 +327,31 @@ def create_app(
     def declare_victory() -> None:
         """Celebrate the scenario that was just won, e.g. with a light show."""
         manager.declare_victory()
+
+    @app.get("/api/sounds")
+    def get_sounds() -> list[str]:
+        return sound_player.list_sounds()
+
+    @app.put("/api/sounds/{file_name}", status_code=204)
+    async def put_sound(file_name: str, request: Request) -> None:
+        """Add a sound from the request's body: curl -T victory.mp3 http://<pi>:4568/api/sounds/victory.mp3."""
+        content = await request.body()
+        if len(content) > MAX_SOUND_FILE_BYTES:
+            detail = f"A sound can be {MAX_SOUND_FILE_BYTES // 1_000_000} MB at most"
+            raise HTTPException(status_code=413, detail=detail)
+        try:
+            sound_player.save_sound(file_name, content)
+        except SoundError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/sounds/{name}/play", status_code=204)
+    def play_sound(name: str) -> None:
+        try:
+            sound_player.play(name)
+        except UnknownSoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except SoundError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     @app.put("/api/light-show/{show}", status_code=204)
     def play_light_show(show: LightShow) -> None:
@@ -445,11 +473,12 @@ def start_web_server(
     light_selection_store: LightSelectionStore,
     settings_store: SettingsStore,
     music_player: MusicPlayer | None,
+    sound_player: SoundPlayer,
 ) -> None:
     """Serve the web UI from a background thread, so the main thread keeps handling Ctrl+C and SIGTERM."""
     # No access log: every open page polls the status every few seconds
     uvicorn_config = uvicorn.Config(
-        create_app(manager, brand, light_selection_store, settings_store, music_player),
+        create_app(manager, brand, light_selection_store, settings_store, music_player, sound_player),
         host=CONFIG.web_host,
         port=CONFIG.web_port,
         access_log=False,

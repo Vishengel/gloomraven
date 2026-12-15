@@ -35,11 +35,16 @@ services:
     environment:
       # Amsterdam time for the log timestamps, as a POSIX rule because the slim image has no time zone files
       TZ: CET-1CEST,M3.5.0,M10.5.0/3
+      # The sounds play on the Pi 4's first HDMI port, into the TV. alsa-lib converts them to HDMI's format
+      SOUND_DEVICE: default:CARD=vc4hdmi0
     env_file:
       - path: .env
         required: false
     # For Hue: --sl_type hue --sl_ip <bridge ip>
     command: ["--gl_ip", "127.0.0.1", "--sl_type", "wiz"]
+    # The Pi's sound cards, for the soundboard
+    devices:
+      - /dev/snd
     volumes:
       - gloomraven-data:/data
     restart: unless-stopped
