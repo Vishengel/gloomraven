@@ -45,3 +45,18 @@ def test_unreachable_spotify_names_the_error_type_only():
     with pytest.raises(SpotifyError, match=r"^Could not reach Spotify \(ConnectionError\)\. See the logs") as error:
         client._call(client._fail)  # type: ignore[attr-defined]
     assert "HTTPSConnectionPool" not in str(error.value)
+
+
+def test_dropped_connection_is_tried_once_more():
+    client = _client_that_raises(requests.ConnectionError("Remote end closed connection without response"))
+    n_calls = 0
+
+    def fail_once() -> str:
+        nonlocal n_calls
+        n_calls += 1
+        if n_calls == 1:
+            client._fail()  # type: ignore[attr-defined]
+        return "played"
+
+    assert client._call(fail_once) == "played"
+    assert n_calls == 2

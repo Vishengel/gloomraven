@@ -4,7 +4,11 @@ from collections.abc import Callable
 from typing import Any, ClassVar
 
 from pydantic import BaseModel
-from requests import RequestException
+from requests import (
+    ConnectionError as RequestsConnectionError,
+    RequestException,
+    Timeout,
+)
 from spotipy import CacheFileHandler, Spotify, SpotifyException, SpotifyOAuth, SpotifyOauthError
 
 from gloomraven.music.config import CONFIG
@@ -176,10 +180,12 @@ class SpotifyClient:
     def _call(self, function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         """Call the Spotify API, turning spotipy's and requests' errors into a SpotifyError."""
         try:
-            # Checked first, because without a token spotipy would wait for a login typed into a terminal
-            if self._auth_manager.validate_token(self._auth_manager.cache_handler.get_cached_token()) is None:
-                raise SpotifyNotAuthorizedError("Not logged in to Spotify. Run `python -m gloomraven.music.authorize`")
-            return function(*args, **kwargs)
+            try:
+                return self._call_once(function, *args, **kwargs)
+            except (RequestsConnectionError, Timeout) as exc:
+                # Spotify drops connections that lay idle, and spotipy doesn't retry those, so once more on a new one
+                logger.info("Lost the connection to Spotify, trying once more: %r", exc)
+                return self._call_once(function, *args, **kwargs)
         except SpotifyException as exc:
             logger.warning("Spotify refused the request: %r", exc)
             raise SpotifyError(f"Spotify refused the request ({exc.http_status}): {exc.reason or exc.msg}") from exc
@@ -193,3 +199,9 @@ class SpotifyClient:
         except RequestException as exc:
             logger.warning("Could not reach Spotify: %r", exc)
             raise SpotifyError(f"Could not reach Spotify ({type(exc).__name__}). See the logs for the details") from exc
+
+    def _call_once(self, function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        # Checked first, because without a token spotipy would wait for a login typed into a terminal
+        if self._auth_manager.validate_token(self._auth_manager.cache_handler.get_cached_token()) is None:
+            raise SpotifyNotAuthorizedError("Not logged in to Spotify. Run `python -m gloomraven.music.authorize`")
+        return function(*args, **kwargs)
