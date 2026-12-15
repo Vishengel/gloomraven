@@ -1,11 +1,13 @@
 import time
+from collections.abc import Callable
 
 import pytest
 
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.game_phase import GamePhase
-from gloomraven.settings import LightScene, Settings
+from gloomraven.settings import LightScene, LightScenes, Settings
 from gloomraven.smartlight_control import smartlight_controller
+from gloomraven.smartlight_control.light_shows import SHOW_STEPS, LightShow
 from gloomraven.smartlight_control.scenes import SceneSource
 from gloomraven.smartlight_control.smartlight_controller import SmartlightController
 from tests.conftest import FakeSmartlightClient
@@ -69,7 +71,7 @@ def test_the_lights_follow_the_elements_and_are_restored(
     controller: SmartlightController, smartlight_client: FakeSmartlightClient
 ):
     earth = Settings().element_colors.get_light_color(Element.EARTH)
-    controller.apply_settings(Settings(infusion_flare=False))
+    controller.apply_settings(Settings(infusion_flare=False, light_shows=False))
     controller.on_game_phase_set(GamePhase.SCENARIO_COMBAT)
 
     with controller:
@@ -83,3 +85,45 @@ def test_the_lights_follow_the_elements_and_are_restored(
 
     assert not controller.is_running
     assert smartlight_client.n_restores >= 1
+
+
+def test_the_combat_start_show_plays_only_when_combat_starts(controller: SmartlightController):
+    controller.on_game_phase_set(GamePhase.SCENARIO_COMBAT)
+    first_show = controller._show
+    controller.on_game_phase_set(GamePhase.SCENARIO_COMBAT)
+
+    assert first_show is not None and first_show.show == LightShow.COMBAT_START
+    assert controller._show is first_show
+
+
+def test_no_light_shows_when_they_are_switched_off(controller: SmartlightController):
+    controller.apply_settings(Settings(light_shows=False))
+
+    controller.on_game_phase_set(GamePhase.SCENARIO_COMBAT)
+    controller.on_scenario_won()
+
+    assert controller._show is None
+
+
+def test_the_victory_show_plays_over_the_scene_and_then_gives_the_lights_back(
+    controller: SmartlightController, smartlight_client: FakeSmartlightClient, monkeypatch: pytest.MonkeyPatch
+):
+    gold = SHOW_STEPS[LightShow.VICTORY][-1].color
+    monkeypatch.setitem(SHOW_STEPS, LightShow.VICTORY, [SHOW_STEPS[LightShow.VICTORY][-1]])
+    controller.apply_settings(Settings(light_scenes=LightScenes(phase_scenes={GamePhase.WRAP_UP: SCENE})))
+    controller.on_game_phase_set(GamePhase.WRAP_UP)
+
+    with controller:
+        controller.on_scenario_won()
+        _wait_for(lambda: set(smartlight_client.colors.values()) == {gold})
+        assert set(smartlight_client.colors.values()) == {gold}
+
+        _wait_for(lambda: set(smartlight_client.colors.values()) == {SCENE.to_light_color()}, seconds=3)
+        assert set(smartlight_client.colors.values()) == {SCENE.to_light_color()}
+        assert controller._show is None
+
+
+def _wait_for(condition: Callable[[], bool], seconds: float = 2) -> None:
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.01)

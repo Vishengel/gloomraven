@@ -21,6 +21,7 @@ from gloomraven.smartlight_control.light_modes import (
     build_light_frame,
     is_animated,
 )
+from gloomraven.smartlight_control.light_shows import LightShow, get_show_colors
 from gloomraven.smartlight_control.scenes import ChosenScene, SceneSource, choose_scene
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     SmartlightClient,
@@ -31,6 +32,7 @@ logger = logging.getLogger(__name__)
 DEMO_DURATION = 120.0  # Seconds a demo runs before the lights go back to the game
 PREVIEW_DURATION = 30.0  # Seconds a scene is tried out before the lights go back to the game
 FLARE_DURATION = 1.5  # Seconds
+SHOW_FRAME_INTERVAL = 0.1  # Seconds between two looks at a running light show; only changed lights are sent
 ANIMATION_INTERVAL = 0.5  # Seconds between two steps of the living elements; the bulbs can't keep up with much less
 # The phases in which the lights show the game's elements. In the others they keep their own state
 ELEMENT_PHASES = frozenset({GamePhase.SCENARIO_COMBAT})
@@ -49,6 +51,12 @@ class _Demo:
 class _Preview:
     scene: LightScene
     ends_at: float  # time.monotonic()
+
+
+@dataclass(frozen=True)
+class _RunningShow:
+    show: LightShow
+    started_at: float  # time.monotonic()
 
 
 class SmartlightController:
@@ -78,6 +86,8 @@ class SmartlightController:
         self._demo: _Demo | None = None
         # A scene set from the web UI to try it out. Shown instead of the game's scene and elements while not None
         self._preview: _Preview | None = None
+        # A light show that plays over everything else, see play_show
+        self._show: _RunningShow | None = None
         # Held while starting or ending a demo or preview, so one that runs out never ends one that just started
         self._demo_lock = Lock()
 
@@ -181,8 +191,21 @@ class SmartlightController:
             self._wake_event.set()
 
     def on_game_phase_set(self, game_phase: GamePhase) -> None:
+        starts_combat = game_phase == GamePhase.SCENARIO_COMBAT and self.game_phase != GamePhase.SCENARIO_COMBAT
         self.game_phase = game_phase
+        if starts_combat and self.settings.light_shows:
+            self.play_show(LightShow.COMBAT_START)
         self._wake_event.set()  # Show or clear the elements right away
+
+    def on_scenario_won(self) -> None:
+        if self.settings.light_shows:
+            self.play_show(LightShow.VICTORY)
+
+    def play_show(self, show: LightShow) -> None:
+        """Play a short light show over the scene, the elements, a demo and a preview, then go back to them."""
+        self._show = _RunningShow(show, started_at=time.monotonic())
+        logger.info("Playing light show %s", show)
+        self._wake_event.set()
 
     def apply_settings(self, settings: Settings) -> None:
         self.settings = settings
@@ -272,6 +295,9 @@ class SmartlightController:
             self.stop_demo(only_when_over=True)
             self.stop_preview(only_when_over=True)
 
+            if self._play_show_frame():
+                continue
+
             active_elements = self.active_elements
             element_colors = self._get_element_colors(active_elements)
             now = time.monotonic()
@@ -303,6 +329,21 @@ class SmartlightController:
                 timeout = min(timeout, preview.ends_at - time.monotonic())
             self._wake_event.wait(timeout=max(timeout, 0.05))
             self._wake_event.clear()
+
+    def _play_show_frame(self) -> bool:
+        """Show the running light show as it is at this moment. Return False when none runs (anymore)."""
+        running_show = self._show
+        if running_show is None:
+            return False
+        colors = get_show_colors(running_show.show, self.light_ids, time.monotonic() - running_show.started_at)
+        if colors is None:
+            if self._show is running_show:  # Not a show that was started just now
+                self._show = None
+            return False
+        self._show_colors(colors)
+        self._wake_event.wait(timeout=SHOW_FRAME_INTERVAL)
+        self._wake_event.clear()
+        return True
 
     def _start_turns_with_new_element(
         self,
