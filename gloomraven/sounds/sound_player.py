@@ -4,11 +4,14 @@ import re
 import shlex
 import signal
 import subprocess
+from enum import StrEnum
 from pathlib import Path
 from threading import Lock, Thread
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
+from gloomraven.data_model.element_state import Element, ElementLevel
+from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
 from gloomraven.sounds.config import CONFIG
 from gloomraven.util import write_text_atomically
@@ -17,11 +20,10 @@ logger = logging.getLogger(__name__)
 
 # Only plain names, so a name from the web UI can't point outside the sounds folder
 SOUND_FILE_NAME_PATTERN = re.compile(r"^[\w-]+\.(mp3|wav|ogg|flac)$")
-VICTORY_SOUND_NAME = "victory"  # victory.mp3, victory.wav, ... plays when the scenario is won
-LOOP_STARTS_FILE_NAME = "loops.json"  # Next to the sounds, so they move together
+VICTORY_SOUND_NAME = "victory"  # Plays when the scenario is won, until another sound is set to
+OPTIONS_FILE_NAME = "sounds.json"  # Next to the sounds, so they move together
+OLD_LOOP_STARTS_FILE_NAME = "loops.json"  # Before sounds.json: only the loop starts, by sound name
 LOOP_REPEATS = 999  # SoX's repeat needs a number: about an hour for a loop of a few seconds
-
-_LOOP_STARTS_ADAPTER = TypeAdapter(dict[str, float])
 
 
 class SoundError(Exception):
@@ -32,18 +34,34 @@ class UnknownSoundError(SoundError):
     pass
 
 
-class Sound(BaseModel):
-    name: str
+class SoundTrigger(StrEnum):
+    """What in the game plays a sound by itself, besides its button."""
+
+    VICTORY = "victory"  # Victory is pressed
+    AIR_INFUSED = "air_infused"  # Air becomes strong, for the fart prank
+
+
+class SoundOptions(BaseModel):
     # Seconds into the sound where the part that repeats starts, until another sound, Stop or the next phase
     loop_from: float | None = Field(default=None, ge=0)
+    play_on: list[SoundTrigger] = Field(default_factory=list)
+
+
+class Sound(SoundOptions):
+    name: str
+
+
+_OPTIONS_ADAPTER = TypeAdapter(dict[str, SoundOptions])
+_OLD_LOOP_STARTS_ADAPTER = TypeAdapter(dict[str, float])
 
 
 class SoundPlayer:
     """
     Play your own sound files on the Pi's audio output, e.g. a fanfare when the scenario is won.
 
-    A ScenarioWonListener, and a GamePhaseListener that stops a looping sound. SoX's play command does the playing,
-    in a process of its own, so playing returns at once. A new sound cuts off the one still playing.
+    A ScenarioWonListener, a GameStateListener for the pranks, and a GamePhaseListener that stops a looping sound.
+    SoX's play command does the playing, in a process of its own, so playing returns at once. A new sound cuts off
+    the one still playing.
     """
 
     def __init__(self, sounds_path: Path = CONFIG.sounds_path, sound_device: str = CONFIG.sound_device):
@@ -51,15 +69,16 @@ class SoundPlayer:
         self.sound_device = sound_device
         self._process: subprocess.Popen | None = None
         self._is_looping = False
+        self._air_level: ElementLevel | None = None  # In the previous game state, to see air being infused
         self._lock = Lock()  # The web UI can play two sounds at the same moment
 
     def list_sounds(self) -> list[Sound]:
         """List the sounds that can be played, by their name without extension."""
         if not self.sounds_path.is_dir():
             return []
-        loop_starts = self._load_loop_starts()
+        options = self._load_options()
         names = {path.stem for path in self.sounds_path.iterdir() if SOUND_FILE_NAME_PATTERN.match(path.name)}
-        return [Sound(name=name, loop_from=loop_starts.get(name)) for name in sorted(names)]
+        return [Sound(name=name, **options.get(name, SoundOptions()).model_dump()) for name in sorted(names)]
 
     def save_sound(self, file_name: str, content: bytes) -> None:
         """Add a sound, or replace the one with the same name, whatever its extension."""
@@ -75,26 +94,38 @@ class SoundPlayer:
         new_path.write_bytes(content)
         logger.info("Saved the sound %s (%d bytes)", file_name, len(content))
 
-    def set_loop_start(self, name: str, loop_from: float | None) -> None:
-        """Let the sound repeat from this many seconds in after playing once, or play it once with None."""
+    def delete_sound(self, name: str) -> None:
+        sound_files = self._find_sound_files(name)
+        if not sound_files:
+            raise UnknownSoundError(f"There is no sound called {name!r} in {self.sounds_path}")
+        with self._lock:
+            for path in sound_files:
+                path.unlink()
+            options = self._load_options()
+            if options.pop(name, None) is not None:
+                self._save_options(options)
+        logger.info("Deleted the sound %s", name)
+
+    def set_options(self, name: str, sound_options: SoundOptions) -> None:
+        """Set where the sound loops from and what plays it."""
         if not self._find_sound_files(name):
             raise UnknownSoundError(f"There is no sound called {name!r} in {self.sounds_path}")
         with self._lock:
-            loop_starts = self._load_loop_starts()
-            if loop_from is None:
-                loop_starts.pop(name, None)
-            else:
-                loop_starts[name] = loop_from
-            write_text_atomically(
-                self.sounds_path / LOOP_STARTS_FILE_NAME, _LOOP_STARTS_ADAPTER.dump_json(loop_starts).decode()
-            )
+            options = self._load_options()
+            options[name] = sound_options
+            self._save_options(options)
+
+    def set_loop_start(self, name: str, loop_from: float | None) -> None:
+        """Let the sound repeat from this many seconds in after playing once, or play it once with None."""
+        sound_options = self._load_options().get(name, SoundOptions())
+        self.set_options(name, sound_options.model_copy(update={"loop_from": loop_from}))
 
     def play(self, name: str) -> None:
         sound_files = self._find_sound_files(name)
         if not sound_files:
             raise UnknownSoundError(f"There is no sound called {name!r} in {self.sounds_path}")
         sound_file = sound_files[0]
-        loop_from = self._load_loop_starts().get(name)
+        loop_from = self._load_options().get(name, SoundOptions()).loop_from
         args = ["play", "--no-show-progress", str(sound_file)]
         if loop_from is not None:
             # The whole sound once, then from loop_from on over and over, from a second SoX that the first one reads
@@ -121,12 +152,15 @@ class SoundPlayer:
             self._stop()
 
     def on_scenario_won(self) -> None:
-        if not self._find_sound_files(VICTORY_SOUND_NAME):
-            return
-        try:
-            self.play(VICTORY_SOUND_NAME)
-        except SoundError as exc:
-            logger.warning("Could not play the victory sound: %s", exc)
+        self._play_on(SoundTrigger.VICTORY)
+
+    def on_game_state(self, game_state: GameState) -> None:
+        """Play the prank sound when air becomes strong, but not for air that was strong when Gloomraven started."""
+        air_level = game_state.element_state.get(Element.AIR, ElementLevel.INERT)
+        was_infused = self._air_level is not None and self._air_level != ElementLevel.FULL
+        self._air_level = air_level
+        if was_infused and air_level == ElementLevel.FULL:
+            self._play_on(SoundTrigger.AIR_INFUSED)
 
     def on_game_phase_set(self, game_phase: GamePhase) -> None:
         """Stop a looping sound, e.g. the victory music, when the game moves on. A short sound plays out."""
@@ -140,21 +174,45 @@ class SoundPlayer:
         paths = self.sounds_path.iterdir()
         return sorted(path for path in paths if path.stem == name and SOUND_FILE_NAME_PATTERN.match(path.name))
 
-    def _load_loop_starts(self) -> dict[str, float]:
-        path = self.sounds_path / LOOP_STARTS_FILE_NAME
-        if not path.exists():
-            return {}
+    def _play_on(self, trigger: SoundTrigger) -> None:
+        """Play the sound set to play on the trigger, if there is one. The first by name if there are several."""
+        names = [sound.name for sound in self.list_sounds() if trigger in sound.play_on]
+        if not names:
+            return
         try:
-            return _LOOP_STARTS_ADAPTER.validate_json(path.read_bytes())
+            self.play(names[0])
+        except SoundError as exc:
+            logger.warning("Could not play the sound %s on %s: %s", names[0], trigger, exc)
+
+    def _load_options(self) -> dict[str, SoundOptions]:
+        path = self.sounds_path / OPTIONS_FILE_NAME
+        try:
+            if path.exists():
+                return _OPTIONS_ADAPTER.validate_json(path.read_bytes())
+            return self._load_old_options()
         except ValidationError as exc:
-            logger.error("Every sound plays once, the loops in %s are invalid: %s", path, exc)
+            logger.error("Every sound plays once and only on its button, %s is invalid: %s", path, exc)
             return {}
+
+    def _load_old_options(self) -> dict[str, SoundOptions]:
+        """Read what came before sounds.json: the loop starts in loops.json, and victory playing on Victory."""
+        old_path = self.sounds_path / OLD_LOOP_STARTS_FILE_NAME
+        loop_starts = _OLD_LOOP_STARTS_ADAPTER.validate_json(old_path.read_bytes()) if old_path.exists() else {}
+        options = {name: SoundOptions(loop_from=loop_from) for name, loop_from in loop_starts.items()}
+        if self._find_sound_files(VICTORY_SOUND_NAME):
+            options.setdefault(VICTORY_SOUND_NAME, SoundOptions()).play_on.append(SoundTrigger.VICTORY)
+        return options
+
+    def _save_options(self, options: dict[str, SoundOptions]) -> None:
+        """Call with the lock held."""
+        write_text_atomically(self.sounds_path / OPTIONS_FILE_NAME, _OPTIONS_ADAPTER.dump_json(options).decode())
 
     def _stop(self) -> None:
         """Cut off the sound that's still playing. Call with the lock held."""
         if self._process is not None and self._process.poll() is None:
             self._process.terminate()
         self._is_looping = False
+        self._air_level: ElementLevel | None = None  # In the previous game state, to see air being infused
 
     @staticmethod
     def _log_failure(process: subprocess.Popen, name: str) -> None:

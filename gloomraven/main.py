@@ -90,6 +90,7 @@ if __name__ == "__main__":
     sound_player = SoundPlayer()
     gloomraven_manager.add_scenario_won_listener(sound_player)
     gloomraven_manager.add_game_phase_listener(sound_player)
+    gloomraven_manager.add_game_state_listener(sound_player)
     campaign_tracker = CampaignTracker()
     ghs_client = None
     if run_config.ghs_ip and not run_config.ghs_code:
