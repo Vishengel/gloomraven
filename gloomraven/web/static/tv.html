@@ -259,6 +259,43 @@
     #raven-page .divider { width: 520px; }
     @media (prefers-reduced-motion: reduce) { #raven-page svg { animation: none; } }
 
+    /* Victory: the one loud moment, in bronze, while the fanfare plays. Above the chapter page, below the switch */
+    #victory {
+      position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 30px;
+      text-align: center; overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 44%, rgb(217 180 106 / 0.26), transparent 46%),
+        radial-gradient(ellipse 120% 90% at 50% 40%, #2a1e15, var(--bg));
+      opacity: 0; visibility: hidden; transition: opacity 1.5s, visibility 0s 1.5s;
+    }
+    #victory.shown { opacity: 1; visibility: visible; transition: opacity 0.8s; }
+    #victory h1 {
+      margin: 0; font: 600 250px/0.9 var(--serif); font-variant-caps: small-caps; letter-spacing: 0.08em; color: #e2c48a;
+      text-shadow: 0 2px 0 #5a4126, 0 0 60px rgb(217 180 106 / 0.35);
+    }
+    #victory .divider { width: 640px; }
+    #victory-scenario { max-width: 1600px; font-size: var(--size, 76px); white-space: nowrap; }
+    #victory p { margin: 0; font-size: 44px; font-style: italic; color: var(--muted); }
+    /* The word lands, then the rest follows */
+    #victory > :not(#embers) { transition: scale 1.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 1.4s; opacity: 0; }
+    #victory h1 { scale: 1.12; }
+    #victory.shown > :not(#embers) { opacity: 1; scale: 1; }
+    #victory.shown > :nth-child(2) { transition-delay: 0.5s; }
+    #victory.shown > :nth-child(3) { transition-delay: 0.7s; }
+    #victory.shown > :nth-child(4) { transition-delay: 0.9s; }
+    /* Embers rise from the bottom edge and fade */
+    #embers { position: absolute; inset: 0; pointer-events: none; }
+    .ember {
+      position: absolute; bottom: -20px; border-radius: 50%; background: #f0b860; box-shadow: 0 0 12px #f0a040;
+      animation: rise var(--duration) linear var(--delay) infinite; opacity: 0;
+    }
+    @keyframes rise {
+      0% { translate: 0 0; opacity: 0; }
+      10% { opacity: var(--glow); }
+      100% { translate: var(--drift) -900px; opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { .ember { animation: none; } #victory > * { transition: none; scale: none; } }
+
     /* A new chapter: for a few seconds after the phase moves on, the phase is the heading of a page of its own */
     #chapter {
       position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; gap: 34px; text-align: center;
@@ -330,6 +367,14 @@
     <h1 id="chapter-title"></h1>
     <div class="divider" aria-hidden="true"><svg><use href="#ornament"/></svg></div>
     <p id="chapter-text"></p>
+  </section>
+
+  <section id="victory" aria-live="polite">
+    <h1>Victory</h1>
+    <div class="divider" aria-hidden="true"><svg><use href="#ornament"/></svg></div>
+    <div id="victory-scenario"></div>
+    <p id="victory-rounds"></p>
+    <div id="embers" aria-hidden="true"></div>
   </section>
 </div>
 
@@ -594,6 +639,10 @@
     byId("chapter").classList.add("shown");
     markerWaits = true;
     fitHeading(byId("chapter-title"), 200);
+    closeChapterLater(CHAPTER_SECONDS);
+  }
+
+  function closeChapterLater(seconds) {
     clearTimeout(chapterTimeout);
     chapterTimeout = setTimeout(() => {
       byId("chapter").classList.remove("shown");
@@ -601,7 +650,41 @@
         placeMarker(true);
         markerWaits = false;
       }, 900);
-    }, CHAPTER_SECONDS * 1000);
+    }, seconds * 1000);
+  }
+
+  // Victory, when the table says on the phone that the battle was won
+
+  const VICTORY_SECONDS = 14;  // About as long as a fanfare
+  let shownVictory;  // undefined until the first status: opening the page celebrates nothing
+  let victoryTimeout = null;
+
+  function lightEmbers() {
+    byId("embers").replaceChildren(...Array.from({ length: 46 }, () => {
+      const ember = document.createElement("span");
+      ember.className = "ember";
+      const size = 3 + Math.random() * 6;
+      ember.style.cssText = `left:${Math.random() * 1920}px;width:${size}px;height:${size}px;`
+        + `--duration:${6 + Math.random() * 6}s;--delay:${-Math.random() * 10}s;`
+        + `--drift:${(Math.random() - 0.5) * 160}px;--glow:${0.3 + Math.random() * 0.6}`;
+      return ember;
+    }));
+  }
+
+  function showVictory(status) {
+    const { name } = splitScenario(status.scenario);
+    byId("victory-scenario").textContent = name ?? "";
+    byId("victory-rounds").textContent = status.round ? `won in ${status.round} round${status.round === 1 ? "" : "s"}` : "";
+    lightEmbers();
+    byId("victory").classList.add("shown");
+    fitHeading(byId("victory-scenario"), 76);
+    // The chapter page waits under the victory, so the table still sees it and the marker travel after
+    if (byId("chapter").classList.contains("shown")) closeChapterLater(VICTORY_SECONDS + CHAPTER_SECONDS);
+    clearTimeout(victoryTimeout);
+    victoryTimeout = setTimeout(() => {
+      byId("victory").classList.remove("shown");
+      setTimeout(() => byId("embers").replaceChildren(), 1600);
+    }, VICTORY_SECONDS * 1000);
   }
 
   // Status
@@ -617,6 +700,10 @@
       showChapter(status.game_phase, status.scenario);
     }
     shownPhase = status.game_phase;
+    if (shownVictory !== undefined && status.victory_at !== shownVictory && status.victory_at !== null) {
+      showVictory(status);
+    }
+    shownVictory = status.victory_at;
     renderPhases(status.game_phase, status.game_phase_since);
 
     byId("music").hidden = !status.music_status;

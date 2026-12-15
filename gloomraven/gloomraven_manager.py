@@ -35,6 +35,7 @@ class GloomravenManager:
         self.game_state_error: str | None = None
         self.game_phase: GamePhase | None = None  # Set from the web UI; X-Haven doesn't know the phase
         self.game_phase_since: datetime | None = None  # When the game moved to this phase
+        self.victory_at: datetime | None = None  # When the table last said a scenario was won
         self._game_phase_listeners: list[GamePhaseListener] = []
         self._scenario_won_listeners: list[ScenarioWonListener] = []
         if self.smartlight_controller:
@@ -95,6 +96,7 @@ class GloomravenManager:
         self._scenario_won_listeners.append(listener)
 
     def declare_victory(self) -> None:
+        self.victory_at = datetime.now(UTC)
         logger.info("Scenario %s is won", self.last_game_state.scenario if self.last_game_state else None)
         for listener in self._scenario_won_listeners:
             listener.on_scenario_won()
