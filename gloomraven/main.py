@@ -91,6 +91,7 @@ if __name__ == "__main__":
     sound_player = SoundPlayer()
     gloomraven_manager.add_scenario_won_listener(sound_player)
     gloomraven_manager.add_game_phase_listener(sound_player)
+    gloomraven_manager.add_game_state_listener(sound_player)
     campaign_tracker = CampaignTracker()
     reminder_book = ReminderBook()
     ghs_client = None

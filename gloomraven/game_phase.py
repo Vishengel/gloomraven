@@ -1,6 +1,8 @@
 from enum import StrEnum
 from typing import Protocol
 
+from gloomraven.data_model.game_state import GameState
+
 
 class GamePhase(StrEnum):
     """The phases of a Gloomhaven session, in the order they are played. The only list of them in Gloomraven."""
@@ -43,6 +45,17 @@ class ScenarioWonListener(Protocol):
     def on_scenario_won(self) -> None:
         """
         React to Victory being pressed in the web UI. X-Haven doesn't know whether a scenario is won.
+
+        The same rules as for GamePhaseListener.on_game_phase_set apply: return quickly and handle your own errors.
+        """
+
+
+class GameStateListener(Protocol):
+    """Something that reacts to each game state from X-Haven besides the lights, like a prank sound."""
+
+    def on_game_state(self, game_state: GameState) -> None:
+        """
+        React to the newest game state. This runs on the thread that reads X-Haven, so return quickly.
 
         The same rules as for GamePhaseListener.on_game_phase_set apply: return quickly and handle your own errors.
         """

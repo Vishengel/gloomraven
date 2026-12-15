@@ -34,7 +34,7 @@ from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
 )
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import SupportedBrands
 from gloomraven.smartlight_control.smartlight_controller import SmartlightController
-from gloomraven.sounds.sound_player import Sound, SoundError, SoundPlayer, UnknownSoundError
+from gloomraven.sounds.sound_player import Sound, SoundError, SoundOptions, SoundPlayer, UnknownSoundError
 from gloomraven.web.config import CONFIG
 
 logger = logging.getLogger(__name__)
@@ -403,6 +403,20 @@ def create_app(
     def set_sound_loop(name: str, request: LoopRequest) -> None:
         try:
             sound_player.set_loop_start(name, request.loop_from)
+        except UnknownSoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.put("/api/sounds/{name}/options", status_code=204)
+    def set_sound_options(name: str, request: SoundOptions) -> None:
+        try:
+            sound_player.set_options(name, request)
+        except UnknownSoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.delete("/api/sounds/{name}", status_code=204)
+    def delete_sound(name: str) -> None:
+        try:
+            sound_player.delete_sound(name)
         except UnknownSoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
