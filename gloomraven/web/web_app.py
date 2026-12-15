@@ -46,6 +46,18 @@ class SceneStatus(BaseModel):
     name: str  # The scenario, surroundings or phase whose scene it is
 
 
+class TvScreen(StrEnum):
+    """What the TV shows, picked on the phone."""
+
+    GAME = "game"  # The game: scenario, elements, party and enemies, the route
+    DARK = "dark"  # Black, so the TV gives off no light in the room
+    RAVEN = "raven"  # A calm waiting screen with the logo, e.g. while the table is set up
+
+
+class TvScreenRequest(BaseModel):
+    screen: TvScreen
+
+
 class StandeeStatus(BaseModel):
     """One monster standee on the board."""
 
@@ -96,6 +108,7 @@ class Status(BaseModel):
     # Whether the threads that change the lights and play the music still run. None without lights or Spotify
     lights_running: bool | None
     music_running: bool | None
+    tv_screen: TvScreen
 
 
 class LogLevel(StrEnum):
@@ -147,7 +160,7 @@ class NamesRequest(BaseModel):
     names: dict[str, str]
 
 
-def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) -> Status:
+def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None, tv_screen: TvScreen) -> Status:
     game_state = manager.last_game_state
     controller = manager.smartlight_controller
     return Status(
@@ -178,6 +191,7 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None) ->
         music_status=music_player.status if music_player else None,
         lights_running=controller.is_running if controller else None,
         music_running=music_player.is_running if music_player else None,
+        tv_screen=tv_screen,
     )
 
 
@@ -285,6 +299,8 @@ def create_app(
     sound_player: SoundPlayer,
 ) -> FastAPI:
     app = FastAPI(title="Gloomraven")
+    # Not saved: after a restart the TV shows the game again
+    tv_screen = TvScreen.GAME
 
     def get_brand() -> SupportedBrands:
         if brand is None:
@@ -312,7 +328,7 @@ def create_app(
 
     @app.get("/api/status")
     def get_status() -> Status:
-        return _get_status(manager, music_player)
+        return _get_status(manager, music_player, tv_screen)
 
     @app.get("/api/phases")
     def get_game_phases() -> list[GamePhaseOption]:
@@ -321,7 +337,13 @@ def create_app(
     @app.put("/api/phase")
     def set_game_phase(request: GamePhaseRequest) -> Status:
         manager.set_game_phase(request.phase)
-        return _get_status(manager, music_player)
+        return _get_status(manager, music_player, tv_screen)
+
+    @app.put("/api/tv")
+    def set_tv_screen(request: TvScreenRequest) -> Status:
+        nonlocal tv_screen
+        tv_screen = request.screen
+        return _get_status(manager, music_player, tv_screen)
 
     @app.post("/api/victory", status_code=204)
     def declare_victory() -> None:
@@ -429,22 +451,22 @@ def create_app(
     @app.put("/api/scene-preview")
     def start_scene_preview(scene: LightScene) -> Status:
         _get_controller(manager).start_preview(scene)
-        return _get_status(manager, music_player)
+        return _get_status(manager, music_player, tv_screen)
 
     @app.delete("/api/scene-preview")
     def stop_scene_preview() -> Status:
         _get_controller(manager).stop_preview()
-        return _get_status(manager, music_player)
+        return _get_status(manager, music_player, tv_screen)
 
     @app.put("/api/demo")
     def start_demo(request: DemoRequest) -> Status:
         _get_controller(manager).start_demo(_parse_elements(request.elements))
-        return _get_status(manager, music_player)
+        return _get_status(manager, music_player, tv_screen)
 
     @app.delete("/api/demo")
     def stop_demo() -> Status:
         _get_controller(manager).stop_demo()
-        return _get_status(manager, music_player)
+        return _get_status(manager, music_player, tv_screen)
 
     @app.post("/api/lights/rediscover")
     def rediscover_lights() -> Lights:
