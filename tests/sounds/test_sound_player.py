@@ -6,8 +6,18 @@ from typing import ClassVar
 
 import pytest
 
+from gloomraven.data_model.element_state import Element, ElementLevel
+from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
-from gloomraven.sounds.sound_player import Sound, SoundError, SoundPlayer, UnknownSoundError
+from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
+from gloomraven.sounds.sound_player import (
+    Sound,
+    SoundError,
+    SoundOptions,
+    SoundPlayer,
+    SoundTrigger,
+    UnknownSoundError,
+)
 
 
 class FakePopen:
@@ -94,7 +104,7 @@ def test_a_sound_with_a_loop_start_repeats_from_there(sound_player: SoundPlayer)
     sound_player.play("victory")
 
     sound_file = sound_player.sounds_path / "victory.mp3"
-    assert sound_player.list_sounds() == [Sound(name="victory", loop_from=6.25)]
+    assert sound_player.list_sounds() == [Sound(name="victory", loop_from=6.25, play_on=[SoundTrigger.VICTORY])]
     assert FakePopen.started == [
         ["play", "--no-show-progress", str(sound_file), f"|sox {shlex.quote(str(sound_file))} -p trim 6.25 repeat 999"]
     ]
@@ -127,4 +137,61 @@ def test_a_loop_start_of_none_plays_the_sound_once(sound_player: SoundPlayer):
 
     sound_player.set_loop_start("victory", None)
 
-    assert sound_player.list_sounds() == [Sound(name="victory")]
+    assert sound_player.list_sounds() == [Sound(name="victory", play_on=[SoundTrigger.VICTORY])]
+
+
+FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "x_haven" / "combat_server.txt"
+
+
+def _game_state(air: ElementLevel) -> GameState:
+    game_state = XHavenClient("127.0.0.1", 4567).process_server_message(FIXTURE_PATH.read_text(encoding="utf-8"))
+    assert game_state is not None
+    return game_state.model_copy(update={"element_state": {Element.AIR: air}})
+
+
+def test_infusing_air_plays_the_prank(sound_player: SoundPlayer):
+    sound_player.save_sound("fart.mp3", b"")
+    sound_player.set_options("fart", SoundOptions(play_on=[SoundTrigger.AIR_INFUSED]))
+    sound_player.on_game_state(_game_state(ElementLevel.INERT))
+
+    sound_player.on_game_state(_game_state(ElementLevel.FULL))
+    sound_player.on_game_state(_game_state(ElementLevel.FULL))
+
+    assert FakePopen.started == [["play", "--no-show-progress", str(sound_player.sounds_path / "fart.mp3")]]
+
+
+def test_air_that_was_strong_at_the_start_plays_no_prank(sound_player: SoundPlayer):
+    sound_player.save_sound("fart.mp3", b"")
+    sound_player.set_options("fart", SoundOptions(play_on=[SoundTrigger.AIR_INFUSED]))
+
+    sound_player.on_game_state(_game_state(ElementLevel.FULL))
+
+    assert FakePopen.started == []
+
+
+def test_the_loop_starts_of_before_sounds_json_are_kept(sound_player: SoundPlayer):
+    sound_player.save_sound("victory.mp3", b"")
+    (sound_player.sounds_path / "loops.json").write_text('{"victory": 6.26}')
+
+    assert sound_player.list_sounds() == [Sound(name="victory", loop_from=6.26, play_on=[SoundTrigger.VICTORY])]
+
+
+def test_victory_plays_the_sound_set_to_play_on_it(sound_player: SoundPlayer):
+    sound_player.save_sound("victory.mp3", b"")
+    sound_player.save_sound("fanfare.mp3", b"")
+    sound_player.set_options("victory", SoundOptions())
+    sound_player.set_options("fanfare", SoundOptions(play_on=[SoundTrigger.VICTORY]))
+
+    sound_player.on_scenario_won()
+
+    assert FakePopen.started == [["play", "--no-show-progress", str(sound_player.sounds_path / "fanfare.mp3")]]
+
+
+def test_a_deleted_sound_is_gone_with_its_options(sound_player: SoundPlayer):
+    sound_player.save_sound("chest.mp3", b"")
+    sound_player.set_loop_start("chest", 1.0)
+
+    sound_player.delete_sound("chest")
+
+    assert sound_player.list_sounds() == []
+    assert "chest" not in (sound_player.sounds_path / "sounds.json").read_text()

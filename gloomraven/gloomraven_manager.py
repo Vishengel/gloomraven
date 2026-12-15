@@ -5,7 +5,7 @@ from contextlib import nullcontext
 from datetime import UTC, datetime
 
 from gloomraven.data_model.game_state import GameState
-from gloomraven.game_phase import GamePhase, GamePhaseListener, ScenarioWonListener
+from gloomraven.game_phase import GamePhase, GamePhaseListener, GameStateListener, ScenarioWonListener
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import UnreadableGameStateError, XHavenClient
 from gloomraven.log_config import start_update
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
@@ -38,6 +38,7 @@ class GloomravenManager:
         self.victory_at: datetime | None = None  # When the table last said a scenario was won
         self._game_phase_listeners: list[GamePhaseListener] = []
         self._scenario_won_listeners: list[ScenarioWonListener] = []
+        self._game_state_listeners: list[GameStateListener] = []
         if self.smartlight_controller:
             self.add_game_phase_listener(self.smartlight_controller)
             self.add_scenario_won_listener(self.smartlight_controller)
@@ -92,6 +93,9 @@ class GloomravenManager:
     def add_game_phase_listener(self, listener: GamePhaseListener) -> None:
         self._game_phase_listeners.append(listener)
 
+    def add_game_state_listener(self, listener: GameStateListener) -> None:
+        self._game_state_listeners.append(listener)
+
     def add_scenario_won_listener(self, listener: ScenarioWonListener) -> None:
         self._scenario_won_listeners.append(listener)
 
@@ -114,3 +118,5 @@ class GloomravenManager:
         self.last_game_state = game_state
         if self.smartlight_controller:
             self.smartlight_controller.update(game_state)
+        for listener in self._game_state_listeners:
+            listener.on_game_state(game_state)
