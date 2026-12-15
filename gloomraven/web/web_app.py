@@ -95,6 +95,7 @@ class Status(BaseModel):
     round: int | None
     game_phase: GamePhase | None
     game_phase_since: datetime | None
+    victory_at: datetime | None  # The TV celebrates when this changes
     active_elements: dict[str, str]  # Element name to level name, e.g. {"FIRE": "HALF"}
     choosing_initiative: bool  # While the players pick their cards, before the turns of a round are played
     turn_order: list[TurnEntry]  # Empty without a scenario
@@ -175,6 +176,7 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None, tv
         round=game_state.round if game_state else None,
         game_phase=manager.game_phase,
         game_phase_since=manager.game_phase_since,
+        victory_at=manager.victory_at,
         active_elements={
             element.name: level.name
             for element, level in (game_state.element_state.items() if game_state else [])
