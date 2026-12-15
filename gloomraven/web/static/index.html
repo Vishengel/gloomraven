@@ -235,6 +235,14 @@
       width: 12px; height: 12px; border: 0; border-radius: 2px; transform: rotate(45deg);
       background: var(--bronze); box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--bronze-dim);
     }
+    #combat-end {
+      max-width: 22rem; padding: 22px 24px; border: 1px solid var(--bronze-dim); border-radius: 6px;
+      color: var(--text); background: var(--card); box-shadow: 0 12px 40px #000a;
+    }
+    #combat-end::backdrop { background: #0009; }
+    #combat-end h2 { margin: 0 0 16px; }
+    .dialog-buttons { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .dialog-buttons button { min-height: 44px; }
     #story-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0 33px; }
     #story-buttons button {
       flex: none; padding: 9px 22px; font-size: 1.05rem; font-variant-caps: small-caps; letter-spacing: 0.05em;
@@ -435,9 +443,18 @@
       <ol id="phases"></ol>
       <div id="story-buttons">
         <button id="next-phase" hidden></button>
-        <!-- X-Haven doesn't know when a scenario is won, so the table says so -->
-        <button id="victory" class="secondary" hidden>Victory</button>
       </div>
+      <!-- X-Haven doesn't know whether a scenario is won, so the table says so when combat ends -->
+      <dialog id="combat-end" aria-labelledby="combat-end-title">
+        <form method="dialog">
+          <h2 id="combat-end-title">How did the battle end?</h2>
+          <div class="dialog-buttons">
+            <button value="won">Won</button>
+            <button value="lost" class="secondary">Lost</button>
+            <button value="cancel" class="link">Not yet</button>
+          </div>
+        </form>
+      </dialog>
       <div id="phase-message" class="muted detail" role="status"></div>
     </section>
     <section>
@@ -734,14 +751,15 @@
       button.addEventListener("click", () => setPhase(phase));
       return element("li", { className: index < currentIndex ? "done" : "" }, [button]);
     }));
-    byId("victory").hidden = currentPhase !== "scenario_combat";
     // Sessions mostly move one phase forward at a time. Wrap-up is the last
     const next = phases[currentIndex + 1];
     byId("next-phase").hidden = !next;
     if (next) {
       byId("next-phase").textContent = currentIndex < 0 ? "Begin the story" : "Progress story";
       byId("next-phase").setAttribute("aria-label", `${byId("next-phase").textContent}: ${next.title}`);
-      byId("next-phase").onclick = () => setPhase(next.phase);
+      byId("next-phase").onclick = currentPhase === "scenario_combat"
+        ? () => byId("combat-end").showModal()
+        : () => setPhase(next.phase);
     }
   }
 
@@ -771,7 +789,14 @@
     }
   }
 
-  byId("victory").addEventListener("click", declareVictory);
+  // Leaving combat asks how it ended: a win sets off the victory lights and sound
+  byId("combat-end").addEventListener("close", async () => {
+    const outcome = byId("combat-end").returnValue;
+    byId("combat-end").returnValue = "";
+    // Wrap-up first, so the victory show ends on the wrap-up lights
+    if (outcome === "won" || outcome === "lost") await setPhase("wrap_up");
+    if (outcome === "won") await declareVictory();
+  });
 
   // What the TV shows
 
