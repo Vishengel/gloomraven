@@ -194,7 +194,7 @@ def test_an_uploaded_sound_is_listed(client_without_lights: TestClient):
     upload = client_without_lights.put("/api/sounds/victory.mp3", content=b"fanfare")
 
     assert upload.status_code == 204
-    assert client_without_lights.get("/api/sounds").json() == ["victory"]
+    assert client_without_lights.get("/api/sounds").json() == [{"name": "victory", "loop_from": None}]
 
 
 def test_a_sound_with_a_bad_name_is_refused(client_without_lights: TestClient):
@@ -207,3 +207,12 @@ def test_playing_an_unknown_sound_is_not_found(client_without_lights: TestClient
     actual = client_without_lights.post("/api/sounds/fart/play")
 
     assert actual.status_code == 404
+
+
+def test_a_loop_start_is_listed_with_the_sound(client_without_lights: TestClient):
+    client_without_lights.put("/api/sounds/victory.mp3", content=b"fanfare")
+
+    actual = client_without_lights.put("/api/sounds/victory/loop", json={"loop_from": 6.25})
+
+    assert actual.status_code == 204
+    assert client_without_lights.get("/api/sounds").json() == [{"name": "victory", "loop_from": 6.25}]

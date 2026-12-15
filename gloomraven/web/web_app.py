@@ -31,7 +31,7 @@ from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
 )
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import SupportedBrands
 from gloomraven.smartlight_control.smartlight_controller import SmartlightController
-from gloomraven.sounds.sound_player import SoundError, SoundPlayer, UnknownSoundError
+from gloomraven.sounds.sound_player import Sound, SoundError, SoundPlayer, UnknownSoundError
 from gloomraven.web.config import CONFIG
 
 logger = logging.getLogger(__name__)
@@ -126,6 +126,10 @@ class GamePhaseOption(BaseModel):
 
 class GamePhaseRequest(BaseModel):
     phase: GamePhase
+
+
+class LoopRequest(BaseModel):
+    loop_from: float | None = Field(ge=0)  # Seconds into the sound, or None to play it once
 
 
 class TagsRequest(BaseModel):
@@ -351,7 +355,7 @@ def create_app(
         manager.declare_victory()
 
     @app.get("/api/sounds")
-    def get_sounds() -> list[str]:
+    def get_sounds() -> list[Sound]:
         return sound_player.list_sounds()
 
     @app.put("/api/sounds/{file_name}", status_code=204)
@@ -365,6 +369,17 @@ def create_app(
             sound_player.save_sound(file_name, content)
         except SoundError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.put("/api/sounds/{name}/loop", status_code=204)
+    def set_sound_loop(name: str, request: LoopRequest) -> None:
+        try:
+            sound_player.set_loop_start(name, request.loop_from)
+        except UnknownSoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/sounds/stop", status_code=204)
+    def stop_sound() -> None:
+        sound_player.stop()
 
     @app.post("/api/sounds/{name}/play", status_code=204)
     def play_sound(name: str) -> None:
