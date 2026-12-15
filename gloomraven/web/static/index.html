@@ -203,6 +203,30 @@
     .tabs a:focus-visible { outline: 2px solid var(--bronze); }
     .view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .credits { margin: 0; text-align: center; font-size: 0.75rem; }
+
+    /* Soundboard: a big button per sound, two to a row on a phone */
+    #soundboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+    #soundboard button { min-height: 56px; font-size: 1.05rem; }
+    #soundboard button .trigger { display: block; font-size: 0.75rem; font-weight: 400; letter-spacing: 0; }
+    #stop-sound { margin-top: 10px; width: 100%; }
+    .sound-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px;
+      padding: 8px 0; border-top: 1px solid rgb(195 154 91 / 0.14);
+    }
+    .sound-row:first-child { border-top: 0; }
+    .sound-row .name { font-weight: 600; }
+    .sound-row .options { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: 8px; }
+    .sound-row label { display: grid; gap: 2px; font-size: 0.85rem; color: var(--muted); }
+    .sound-row input[type=number], #sound-name {
+      width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--card-edge); border-radius: 6px;
+      background: var(--bg); color: var(--text); font: inherit;
+    }
+    #sound-upload { display: grid; gap: 8px; margin-top: 8px; }
+    #sound-upload input[type=file] { color: var(--muted); font: inherit; max-width: 100%; }
+    #sound-upload input[type=file]::file-selector-button {
+      margin-right: 10px; padding: 8px 12px; border: 1px solid var(--card-edge); border-radius: 4px;
+      background: #251d18; color: var(--text); font: 600 0.95rem var(--serif); cursor: pointer;
+    }
     .credits a { color: inherit; }
 
     /* Unsaved light selection: sticks to the bottom of the screen, above the tab bar */
@@ -428,8 +452,8 @@
       main { max-width: 980px; }
       #view-table { width: 100%; max-width: 520px; margin: 0 auto; }
       /* Columns rather than a grid, so a short card doesn't leave a gap next to a long one */
-      #view-settings:not([hidden]) { display: block; columns: 2; column-gap: 14px; }
-      #view-settings > section { break-inside: avoid; margin-bottom: 14px; }
+      #view-settings:not([hidden]), #view-sounds:not([hidden]) { display: block; columns: 2; column-gap: 14px; }
+      #view-settings > section, #view-sounds > section { break-inside: avoid; margin-bottom: 14px; }
       #view-mood { width: 100%; max-width: 640px; margin: 0 auto; }
       #save-bar { column-span: all; }
     }
@@ -580,6 +604,31 @@
     </section>
   </div>
 
+  <div id="view-sounds" class="view" hidden>
+    <section>
+      <h2>Soundboard</h2>
+      <p id="no-sounds" class="muted detail" hidden>No sounds yet. Add your own below; they play on the Pi, over the TV.</p>
+      <div id="soundboard"></div>
+      <button id="stop-sound" class="secondary" hidden>Stop</button>
+      <div id="sounds-message" class="muted detail" role="status"></div>
+    </section>
+    <section>
+      <h2>Your sounds</h2>
+      <p class="muted detail">
+        A sound can also play by itself: on Victory, or as a prank when air is infused. Looping sounds repeat from
+        the second you give, until you pick a phase, play another sound or press Stop.
+      </p>
+      <div id="sound-list"></div>
+      <h3>Add a sound</h3>
+      <div id="sound-upload">
+        <input type="file" id="sound-file" accept=".mp3,.wav,.ogg,.flac,audio/*" aria-label="Sound file">
+        <input type="text" id="sound-name" placeholder="Name, e.g. chest" aria-label="Name of the sound">
+        <div class="buttons"><button id="add-sound">Add</button></div>
+      </div>
+      <p class="muted detail">A sound with the same name is replaced. Up to 20 MB, as mp3, wav, ogg or flac.</p>
+    </section>
+  </div>
+
   <div id="view-settings" class="view" hidden>
     <section>
       <h2>Lights</h2>
@@ -651,6 +700,12 @@
   <a href="#mood" data-view="mood">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/></svg>
     Mood
+  </a>
+  <a href="#sounds" data-view="sounds">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 10h3l5-4v12l-5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
+    </svg>
+    Sounds
   </a>
   <a href="#settings" data-view="settings">
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -869,6 +924,7 @@
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
       byId("phase-message").textContent = "";
+      loopingSound = null;  // Picking a phase stops a looping sound
       render(result);
     } catch (error) {
       byId("phase-message").textContent = `Failed: ${error.message}`;
@@ -1684,6 +1740,145 @@
   }
 
 
+  // Sounds, played on the Pi. Each can loop from a second in, and play by itself on Victory or when air is infused
+
+  const SOUND_TRIGGERS = { victory: "On Victory", air_infused: "Prank: air infused" };
+  let sounds = [];
+  let loopingSound = null;  // The name of the sound that loops, so Stop shows. Forgotten after a phase change
+
+  const soundTitle = (name) => name.replaceAll(/[_-]+/g, " ").replace(/^./, (first) => first.toUpperCase());
+
+  async function callSoundsApi(method, path = "", body = undefined) {
+    const response = await fetch(`/api/sounds${path}`, {
+      method,
+      headers: body instanceof Blob ? {} : { "Content-Type": "application/json" },
+      body: body instanceof Blob || body === undefined ? body : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(typeof result.detail === "string" ? result.detail : response.statusText);
+    }
+    return response.status === 204 ? null : response.json();
+  }
+
+  async function loadSounds() {
+    try {
+      sounds = await callSoundsApi("GET");
+      renderSounds();
+    } catch (error) {
+      byId("sounds-message").textContent = `No sounds: ${error.message}`;
+    }
+  }
+
+  function renderSounds() {
+    byId("no-sounds").hidden = sounds.length > 0;
+    byId("soundboard").replaceChildren(...sounds.map((sound) => {
+      const trigger = sound.play_on.map((name) => (name === "victory" ? "on Victory" : "on air")).join(", ");
+      const button = element("button", { className: "secondary" }, [
+        soundTitle(sound.name),
+        ...(trigger ? [element("span", { className: "trigger muted", textContent: trigger })] : []),
+      ]);
+      button.addEventListener("click", () => playSound(sound));
+      return button;
+    }));
+    byId("stop-sound").hidden = loopingSound === null;
+    byId("sound-list").replaceChildren(...sounds.map(soundRow));
+  }
+
+  function soundRow(sound) {
+    const loopInput = element("input", {
+      type: "number", min: "0", step: "0.01", value: sound.loop_from ?? "", placeholder: "Once",
+    });
+    const triggerSelect = element("select", {}, [
+      element("option", { value: "", textContent: "Only its button" }),
+      ...Object.entries(SOUND_TRIGGERS).map(([value, text]) => element("option", { value, textContent: text })),
+    ]);
+    triggerSelect.value = sound.play_on[0] ?? "";
+    const save = async () => {
+      const loopFrom = loopInput.value === "" ? null : Number(loopInput.value);
+      try {
+        await callSoundsApi("PUT", `/${sound.name}/options`, {
+          loop_from: loopFrom,
+          play_on: triggerSelect.value ? [triggerSelect.value] : [],
+        });
+        showToast("Saved");
+        await loadSounds();
+      } catch (error) {
+        showToast(`Not saved: ${error.message}`, true);
+      }
+    };
+    loopInput.addEventListener("change", save);
+    triggerSelect.addEventListener("change", save);
+    const deleteButton = element("button", { className: "link", textContent: "Delete" });
+    deleteButton.addEventListener("click", async () => {
+      if (!confirm(`Delete ${soundTitle(sound.name)}?`)) return;
+      try {
+        await callSoundsApi("DELETE", `/${sound.name}`);
+        showToast("Deleted");
+        await loadSounds();
+      } catch (error) {
+        showToast(`Not deleted: ${error.message}`, true);
+      }
+    });
+    return element("div", { className: "sound-row" }, [
+      element("span", { className: "name", textContent: soundTitle(sound.name) }),
+      deleteButton,
+      element("div", { className: "options" }, [
+        element("label", {}, ["Plays by itself", triggerSelect]),
+        element("label", {}, ["Loop from (s)", loopInput]),
+      ]),
+    ]);
+  }
+
+  async function playSound(sound) {
+    try {
+      await callSoundsApi("POST", `/${sound.name}/play`);
+      loopingSound = sound.loop_from === null ? null : sound.name;
+      byId("sounds-message").textContent = "";
+    } catch (error) {
+      byId("sounds-message").textContent = `Not played: ${error.message}`;
+    }
+    byId("stop-sound").hidden = loopingSound === null;
+  }
+
+  byId("stop-sound").addEventListener("click", async () => {
+    try {
+      await callSoundsApi("POST", "/stop");
+    } catch (error) {
+      showToast(`Not stopped: ${error.message}`, true);
+    }
+    loopingSound = null;
+    byId("stop-sound").hidden = true;
+  });
+
+  // The name from the file, e.g. "Zelda chest (open).mp3" becomes zelda_chest_open
+  byId("sound-file").addEventListener("change", () => {
+    const file = byId("sound-file").files[0];
+    if (file && !byId("sound-name").value) {
+      byId("sound-name").value = file.name.replace(/\.[^.]+$/, "").toLowerCase().replaceAll(/[^a-z0-9_-]+/g, "_")
+        .replaceAll(/^_+|_+$/g, "");
+    }
+  });
+
+  byId("add-sound").addEventListener("click", async () => {
+    const file = byId("sound-file").files[0];
+    const name = byId("sound-name").value.trim();
+    if (!file || !name) {
+      showToast("Pick a file and give it a name", true);
+      return;
+    }
+    const extension = file.name.split(".").pop().toLowerCase();
+    try {
+      await callSoundsApi("PUT", `/${encodeURIComponent(name)}.${extension}`, file);
+      showToast("Added");
+      byId("sound-file").value = "";
+      byId("sound-name").value = "";
+      await loadSounds();
+    } catch (error) {
+      showToast(`Not added: ${error.message}`, true);
+    }
+  });
+
   // The Mood tab: its contents, and one chapter at a time
 
   const moodChapters = () => [...byId("view-mood").querySelectorAll("section[data-chapter]")];
@@ -1748,7 +1943,7 @@
   function showView() {
     if (location.hash === "#setup") history.replaceState(null, "", "#settings");  // The tab's old name
     const [hashView, chapter] = location.hash.slice(1).split("/");
-    const view = ["mood", "settings"].includes(hashView) ? hashView : "table";
+    const view = ["mood", "sounds", "settings"].includes(hashView) ? hashView : "table";
     showChapter(view === "mood" ? chapter : undefined);
     if (currentView === "settings" && view !== "settings" && hasUnsavedLights() &&
         !confirm("The light selection has unsaved changes. Leave without saving?")) {
@@ -1759,7 +1954,9 @@
     currentView = view;
     byId("view-table").hidden = view !== "table";
     byId("view-mood").hidden = view !== "mood";
+    byId("view-sounds").hidden = view !== "sounds";
     byId("view-settings").hidden = view !== "settings";
+    if (view === "sounds") loadSounds();
     for (const link of document.querySelectorAll(".tabs a")) {
       if (link.dataset.view === view) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
