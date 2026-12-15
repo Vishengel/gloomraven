@@ -196,6 +196,11 @@ def create_app(
     def get_index() -> FileResponse:
         return FileResponse(STATIC_PATH / "index.html")
 
+    @app.get("/tv")
+    def get_tv() -> FileResponse:
+        """Serve the screen for the TV, which shows the game to the table while the phones keep the controls."""
+        return FileResponse(STATIC_PATH / "tv.html")
+
     app.mount("/static", StaticFiles(directory=STATIC_PATH), name="static")  # E.g. the fonts
 
     @app.get("/api/status")

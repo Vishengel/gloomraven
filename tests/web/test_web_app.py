@@ -45,6 +45,14 @@ def test_status_without_lights(client_without_lights: TestClient):
     assert actual["connected_to_x_haven"] is False
 
 
+@pytest.mark.parametrize("path", ["/", "/tv"])
+def test_pages_are_served(client_without_lights: TestClient, path: str):
+    actual = client_without_lights.get(path)
+
+    assert actual.status_code == 200
+    assert actual.headers["content-type"].startswith("text/html")
+
+
 @pytest.mark.parametrize(
     ("method", "path", "body"),
     [
