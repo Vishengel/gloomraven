@@ -1,3 +1,4 @@
+import shlex
 import subprocess
 from pathlib import Path
 from threading import Event
@@ -95,7 +96,7 @@ def test_a_sound_with_a_loop_start_repeats_from_there(sound_player: SoundPlayer)
     sound_file = sound_player.sounds_path / "victory.mp3"
     assert sound_player.list_sounds() == [Sound(name="victory", loop_from=6.25)]
     assert FakePopen.started == [
-        ["play", "--no-show-progress", str(sound_file), f"|sox {sound_file} -p trim 6.25 repeat 999"]
+        ["play", "--no-show-progress", str(sound_file), f"|sox {shlex.quote(str(sound_file))} -p trim 6.25 repeat 999"]
     ]
 
 
