@@ -191,7 +191,10 @@
     .hero .bar { grid-column: 2 / 4; height: 4px; margin: 6px 0 8px; border-radius: 2px; background: #2a201a; overflow: hidden; }
     .hero .bar i { display: block; height: 100%; background: linear-gradient(90deg, #8a6a3e, var(--bronze)); transition: width 1s; }
     .hero .line { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 0 26px; font-size: 26px; color: var(--muted); }
-    .conditions { color: #cdbfae; font-variant-caps: small-caps; letter-spacing: 0.05em; }
+    .conditions { display: inline-flex; align-items: center; gap: 8px; color: #cdbfae; font-variant-caps: small-caps; letter-spacing: 0.05em; }
+    .condition { width: 36px; height: 36px; }
+    .standee .condition { width: 30px; height: 30px; }
+    .condition-word + .condition-word::before { content: ", "; }
     .low, .low small { color: #d9705f !important; }
     .hero .bar.low i { background: linear-gradient(90deg, #8a3f33, #d9705f); }
     .CURRENT .initiative { color: var(--bronze); }
@@ -406,6 +409,18 @@
 
   const isLow = (health, maxHealth) => health <= Math.max(1, Math.floor(maxHealth * LOW_HEALTH));
 
+  // The conditions as their icons from the game. Those come from the Gloomhaven Secretariat server next to
+  // Gloomraven, so the game's art stays out of this repository; without it the conditions show as words
+  const CONDITION_ICONS = `${location.protocol}//${location.hostname}:4569/assets/images/condition`;
+
+  function conditionIcons(conditions) {
+    return element("span", { className: "conditions" }, conditions.map((condition) => {
+      const icon = element("img", { className: "condition", src: `${CONDITION_ICONS}/${condition}.svg`, alt: condition, title: condition });
+      icon.addEventListener("error", () => icon.replaceWith(element("span", { className: "condition-word", textContent: condition })));
+      return icon;
+    }));
+  }
+
   // The name the players gave their character, with the class after it: "Grimnir (Brute)"
   function heroName({ name, character_class: characterClass }) {
     return !characterClass || name === characterClass
@@ -418,7 +433,7 @@
     const width = `${Math.round(100 * entry.health / Math.max(1, entry.max_health))}%`;
     const line = [element("span", { textContent: `level ${entry.level} · ${entry.xp} xp` })];
     if (entry.summons) line.push(element("span", { textContent: `${entry.summons} summon${entry.summons === 1 ? "" : "s"}` }));
-    if (entry.conditions.length) line.push(element("span", { className: "conditions", textContent: entry.conditions.join(", ") }));
+    if (entry.conditions.length) line.push(conditionIcons(entry.conditions));
     return element("li", { className: `hero ${entry.turn_state}` }, [
       element("span", { className: "initiative", textContent: entry.initiative }),
       element("span", { className: "who" }, heroName(entry)),
@@ -435,7 +450,7 @@
       `${standee.health}`,
       element("small", { textContent: `/${standee.max_health}` }),
     ];
-    if (standee.conditions.length) children.push(element("span", { className: "conditions", textContent: standee.conditions.join(", ") }));
+    if (standee.conditions.length) children.push(conditionIcons(standee.conditions));
     return element("span", { className: `standee${standee.is_elite ? " elite" : ""}${low ? " low" : ""}` }, children);
   }
 
