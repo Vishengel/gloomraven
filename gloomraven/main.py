@@ -19,6 +19,7 @@ from gloomraven.smartlight_control.smartlight_clients.smartlight_types import (
     SupportedBrands,
     create_smartlight_client,
 )
+from gloomraven.sounds.sound_player import SoundPlayer
 from gloomraven.web.web_app import start_web_server
 
 
@@ -79,7 +80,9 @@ if __name__ == "__main__":
     if music_player:
         music_player.apply_settings(settings.music)
         gloomraven_manager.add_game_phase_listener(music_player)
-    start_web_server(gloomraven_manager, brand, light_selection_store, settings_store, music_player)
+    sound_player = SoundPlayer()
+    gloomraven_manager.add_scenario_won_listener(sound_player)
+    start_web_server(gloomraven_manager, brand, light_selection_store, settings_store, music_player, sound_player)
     signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
         gloomraven_manager.run()

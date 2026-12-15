@@ -8,6 +8,11 @@ ENV PYTHONUNBUFFERED=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH"
 
+# SoX plays the sounds on the Pi's audio output
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y sox libsox-fmt-mp3 \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Dependencies first, so a code change doesn't reinstall them
@@ -18,13 +23,15 @@ COPY gloomraven ./gloomraven
 RUN uv sync --locked --no-dev
 
 # phue keeps the Hue bridge username in $HOME/.python_hue, so HOME is the persistent data volume
-RUN useradd --system --home-dir /data --create-home gloomraven
+# The audio group may use the sound card the compose file passes in
+RUN useradd --system --home-dir /data --create-home --groups audio gloomraven
 USER gloomraven
 ENV HOME=/data \
     LIGHT_SELECTION_PATH=/data/light_selection.json \
     SETTINGS_PATH=/data/settings.json \
     SPOTIFY_TOKEN_PATH=/data/spotify_token.json \
-    LOG_PATH=/data/logs/gloomraven.jsonl
+    LOG_PATH=/data/logs/gloomraven.jsonl \
+    SOUNDS_PATH=/data/sounds
 VOLUME /data
 
 ENTRYPOINT ["python", "-m", "gloomraven.main"]

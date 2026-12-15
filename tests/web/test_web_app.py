@@ -8,6 +8,7 @@ from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.settings import SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import SupportedBrands
+from gloomraven.sounds.sound_player import SoundPlayer
 from gloomraven.web.web_app import create_app
 from tests.conftest import FakeSmartlightClient
 
@@ -24,6 +25,7 @@ def _create_test_client(
         light_selection_store=LightSelectionStore(tmp_path / "light_selection.json"),
         settings_store=SettingsStore(tmp_path / "settings.json"),
         music_player=None,
+        sound_player=SoundPlayer(tmp_path / "sounds"),
     )
     return TestClient(app)
 
@@ -176,3 +178,22 @@ class _ScenarioWonRecorder:
 
     def on_scenario_won(self) -> None:
         self.won.append(True)
+
+
+def test_an_uploaded_sound_is_listed(client_without_lights: TestClient):
+    upload = client_without_lights.put("/api/sounds/victory.mp3", content=b"fanfare")
+
+    assert upload.status_code == 204
+    assert client_without_lights.get("/api/sounds").json() == ["victory"]
+
+
+def test_a_sound_with_a_bad_name_is_refused(client_without_lights: TestClient):
+    actual = client_without_lights.put("/api/sounds/victory.exe", content=b"")
+
+    assert actual.status_code == 422
+
+
+def test_playing_an_unknown_sound_is_not_found(client_without_lights: TestClient):
+    actual = client_without_lights.post("/api/sounds/fart/play")
+
+    assert actual.status_code == 404
