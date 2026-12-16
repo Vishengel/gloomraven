@@ -51,7 +51,7 @@ class ScenarioWonListener(Protocol):
 
 
 class GameStateListener(Protocol):
-    """Something that reacts to each game state from X-Haven besides the lights, like a prank sound."""
+    """Something that reacts to each game state from X-Haven besides the lights, like a sound when air is infused."""
 
     def on_game_state(self, game_state: GameState) -> None:
         """
