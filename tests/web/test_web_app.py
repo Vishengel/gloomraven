@@ -3,6 +3,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from gloomraven.campaign.campaign_tracker import CampaignTracker
+from gloomraven.data_model.ghs_game import GhsGame
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.settings import SettingsStore
@@ -17,6 +19,7 @@ def _create_test_client(
     tmp_path: Path,
     smartlight_client: FakeSmartlightClient | None,
     manager: GloomravenManager | None = None,
+    campaign_tracker: CampaignTracker | None = None,
 ) -> TestClient:
     manager = manager or GloomravenManager(XHavenClient("127.0.0.1", 4567), smartlight_client)
     app = create_app(
@@ -26,6 +29,8 @@ def _create_test_client(
         settings_store=SettingsStore(tmp_path / "settings.json"),
         music_player=None,
         sound_player=SoundPlayer(tmp_path / "sounds"),
+        ghs_client=None,
+        campaign_tracker=campaign_tracker or CampaignTracker(),
     )
     return TestClient(app)
 
@@ -224,3 +229,23 @@ def test_a_loop_start_is_listed_with_the_sound(client_without_lights: TestClient
 
     assert actual.status_code == 204
     assert client_without_lights.get("/api/sounds").json() == [{"name": "victory", "loop_from": 6.25}]
+
+
+def test_campaign_without_secretariat(client_without_lights: TestClient):
+    actual = client_without_lights.get("/api/campaign").json()
+
+    assert actual["connected"] is False
+    assert actual["party"] is None
+
+
+def test_campaign_from_secretariat(tmp_path: Path):
+    tracker = CampaignTracker()
+    fixture = Path(__file__).parents[1] / "fixtures" / "ghs" / "game.json"
+    tracker.on_game(GhsGame.model_validate_json(fixture.read_text()))
+    client = _create_test_client(tmp_path, smartlight_client=None, campaign_tracker=tracker)
+
+    actual = client.get("/api/campaign").json()
+
+    assert actual["edition"] == "gh"
+    assert actual["party"]["prosperity_level"] == 2
+    assert actual["party"]["characters"][0]["name"] == "Grimbold"

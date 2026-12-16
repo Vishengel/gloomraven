@@ -6,7 +6,9 @@ from typing import Self
 from pydantic import Field, ValidationError, model_validator
 from pydantic_settings import CliImplicitFlag, SettingsConfigDict
 
+from gloomraven.campaign.campaign_tracker import CampaignTracker
 from gloomraven.config import BaseConfig
+from gloomraven.gloomhaven_app_clients.ghs_client.ghs_client import GhsClient
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_config import configure_logging
@@ -35,6 +37,11 @@ class RunConfig(BaseConfig):
     gl_ip: str | None = Field(default=None, description="IP address of the X-Haven server")
     gl_port: int = Field(default=4567, description="Port of the X-Haven server")
     sl_ip: str | None = Field(default=None, description="IP address of the smartlight bridge, for Hue")
+    ghs_ip: str | None = Field(
+        default=None, description="IP address of the Gloomhaven Secretariat server, for the campaign. Optional"
+    )
+    ghs_port: int = Field(default=4569, description="Port of the Gloomhaven Secretariat server")
+    ghs_code: str | None = Field(default=None, description="Game code of the campaign in Secretariat")
 
     model_config = SettingsConfigDict(cli_parse_args=True, cli_prog_name="gloomraven")
 
@@ -83,7 +90,25 @@ if __name__ == "__main__":
     sound_player = SoundPlayer()
     gloomraven_manager.add_scenario_won_listener(sound_player)
     gloomraven_manager.add_game_phase_listener(sound_player)
-    start_web_server(gloomraven_manager, brand, light_selection_store, settings_store, music_player, sound_player)
+    campaign_tracker = CampaignTracker()
+    ghs_client = None
+    if run_config.ghs_ip and not run_config.ghs_code:
+        # Not a reason to stop: the lights and music work without the campaign
+        logging.getLogger(__name__).warning("Not following Secretariat: --ghs_ip needs --ghs_code (GHS_CODE in .env)")
+    elif run_config.ghs_ip and run_config.ghs_code:
+        ghs_client = GhsClient(run_config.ghs_ip, run_config.ghs_port, run_config.ghs_code)
+        ghs_client.add_game_listener(campaign_tracker.on_game)
+        ghs_client.start()
+    start_web_server(
+        gloomraven_manager,
+        brand,
+        light_selection_store,
+        settings_store,
+        music_player,
+        sound_player,
+        ghs_client,
+        campaign_tracker,
+    )
     signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
         gloomraven_manager.run()

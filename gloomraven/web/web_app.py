@@ -11,11 +11,13 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from gloomraven.campaign.campaign_tracker import CampaignStatus, CampaignTracker
 from gloomraven.data_model.characters import CharacterOrMonster, MonsterCharacter
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.enums import Condition, MonsterType, RoundState, TurnState
 from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GAME_PHASE_TITLES, GamePhase
+from gloomraven.gloomhaven_app_clients.ghs_client.ghs_client import GhsClient
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_reader import read_log_records
 from gloomraven.music.music_player import MusicPlayer
@@ -303,6 +305,8 @@ def create_app(
     settings_store: SettingsStore,
     music_player: MusicPlayer | None,
     sound_player: SoundPlayer,
+    ghs_client: GhsClient | None,
+    campaign_tracker: CampaignTracker,
 ) -> FastAPI:
     app = FastAPI(title="Gloomraven")
     # Not saved: after a restart the TV shows the game again
@@ -335,6 +339,20 @@ def create_app(
     @app.get("/api/status")
     def get_status() -> Status:
         return _get_status(manager, music_player, tv_screen)
+
+    @app.get("/api/campaign")
+    def get_campaign() -> CampaignStatus:
+        """Give the campaign as Secretariat has it, for the town phases."""
+        game = campaign_tracker.game
+        return CampaignStatus(
+            address=ghs_client.address if ghs_client else None,
+            connected=ghs_client.connected if ghs_client else False,
+            error=ghs_client.error if ghs_client else None,
+            edition=game.party.edition or game.edition if game else None,
+            party=campaign_tracker.get_party(),
+            last_scenario=campaign_tracker.last_scenario,
+            reminders=[],
+        )
 
     @app.get("/api/phases")
     def get_game_phases() -> list[GamePhaseOption]:
@@ -513,11 +531,22 @@ def start_web_server(
     settings_store: SettingsStore,
     music_player: MusicPlayer | None,
     sound_player: SoundPlayer,
+    ghs_client: GhsClient | None,
+    campaign_tracker: CampaignTracker,
 ) -> None:
     """Serve the web UI from a background thread, so the main thread keeps handling Ctrl+C and SIGTERM."""
     # No access log: every open page polls the status every few seconds
     uvicorn_config = uvicorn.Config(
-        create_app(manager, brand, light_selection_store, settings_store, music_player, sound_player),
+        create_app(
+            manager,
+            brand,
+            light_selection_store,
+            settings_store,
+            music_player,
+            sound_player,
+            ghs_client,
+            campaign_tracker,
+        ),
         host=CONFIG.web_host,
         port=CONFIG.web_port,
         access_log=False,
