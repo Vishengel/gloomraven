@@ -163,7 +163,7 @@
     #lights-message { margin-top: 6px; min-height: 1.2em; }
     /* Confirms a save, wherever it was made: above the tab bar for a moment */
     #toast {
-      position: fixed; z-index: 3; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); translate: -50% 0;
+      position: fixed; z-index: 3; left: 50%; bottom: calc(var(--dock, 74px) + 10px); translate: -50% 0;
       padding: 8px 18px; border-radius: 999px; border: 1px solid var(--bronze-dim); background: #241d16;
       color: var(--bronze); font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
       transition: opacity 0.3s; pointer-events: none;
@@ -173,12 +173,25 @@
     #name-hint { margin: 0 0 4px; }
 
     /* Bottom tab bar: within thumb reach on a phone */
-    body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+    /* The dock holds the tabs, and in combat the element bar above them. --dock is its height, set from the page */
+    body { padding-bottom: calc(var(--dock, 74px) + 6px); }
+    #dock { position: fixed; inset: auto 0 0 0; z-index: 2; }
     .tabs {
-      position: fixed; inset: auto 0 0 0; z-index: 2; display: flex; justify-content: center; gap: 8px;
+      display: flex; justify-content: center; gap: 8px;
       padding: 6px 16px calc(6px + env(safe-area-inset-bottom));
       background: rgb(18 13 11 / 0.94); backdrop-filter: blur(8px); border-top: 1px solid var(--card-edge);
     }
+    /* In combat the elements are a bar above the tabs, like a hotbar, on every tab */
+    #element-bar {
+      padding: 8px 14px 10px; border-top: 1px solid var(--bronze-dim);
+      background: linear-gradient(rgb(26 19 16 / 0.97), rgb(18 13 11 / 0.98)); box-shadow: 0 -10px 24px rgb(0 0 0 / 0.55);
+    }
+    #element-bar-head {
+      display: flex; justify-content: space-between; gap: 10px; max-width: 448px; margin: 0 auto 6px;
+      font-size: 0.85rem; color: var(--muted); font-variant-caps: all-small-caps; letter-spacing: 0.08em;
+    }
+    #element-bar .demo-banner { font-variant-caps: normal; letter-spacing: 0; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .tabs a {
       flex: 1; max-width: 220px; display: grid; justify-items: center; gap: 2px; padding: 6px; border-radius: 8px;
       font: 600 0.95rem var(--serif); font-variant-caps: small-caps; letter-spacing: 0.04em; text-decoration: none;
@@ -194,7 +207,7 @@
 
     /* Unsaved light selection: sticks to the bottom of the screen, above the tab bar */
     #save-bar {
-      position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 1;
+      position: sticky; bottom: calc(var(--dock, 74px) + 2px); z-index: 1;
       display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 4px;
       background: #241d16; border: 1px solid var(--bronze-dim); box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
     }
@@ -202,7 +215,7 @@
     #save-bar button { flex: none; padding: 8px 16px; }
     /* Trying out a scene: above the tab bar, wherever the page is scrolled */
     #preview-bar {
-      position: fixed; z-index: 2; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom));
+      position: fixed; z-index: 2; left: 16px; right: 16px; bottom: calc(var(--dock, 74px) + 2px);
       max-width: 448px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 10px 12px;
       border-radius: 4px; background: #241d16; border: 1px solid var(--bronze-dim);
       box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
@@ -287,7 +300,10 @@
     .well.FULL { color: var(--text); }
     .well.FIRE { --c: var(--fire); } .well.ICE { --c: var(--ice); } .well.AIR { --c: var(--air); }
     .well.EARTH { --c: var(--earth); } .well.LIGHT { --c: var(--light); } .well.DARK { --c: var(--dark); }
-    #elements-summary { margin-top: 10px; }
+    #element-bar #elements { max-width: 448px; margin: 0 auto; padding: 8px 8px 6px; }
+    #element-bar .well { font-size: 0; gap: 0; }
+    #element-bar .well .pit { width: 42px; height: 42px; }
+    #element-bar .well .rune { inset: 12px; }
 
     /* The details as notes in the margin: small, under a rule, each after a bronze diamond */
     #view-table > #table-margin { padding-top: 12px; border-top: 1px solid var(--card-edge); font-size: 0.9rem; color: var(--muted); }
@@ -297,10 +313,15 @@
       content: ""; flex: none; width: 5px; height: 5px; transform: translateY(-2px) rotate(45deg); background: var(--bronze-dim);
     }
     #table-margin .swatch-dot { align-self: center; }
-    /* What the TV shows: a choice of three, the one on the TV in bronze without underline */
-    #tv-switch { flex-wrap: wrap; }
-    #tv-switch button.link { min-height: 44px; padding: 0 4px; color: var(--muted); }
-    #tv-switch button.link[aria-pressed=true] { color: var(--bronze); font-weight: 600; text-decoration: none; }
+    /* What the TV shows: a switch of three, the one on the TV in bronze */
+    #table-margin > #tv-switch { align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    #tv-switch .segments { display: inline-flex; border: 1px solid var(--card-edge); border-radius: 4px; overflow: hidden; }
+    #tv-switch .segments button {
+      flex: none; min-width: 72px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 0;
+      border-right: 1px solid var(--card-edge); background: #1a1411; color: var(--muted); font-weight: 400;
+    }
+    #tv-switch .segments button:last-child { border-right: 0; }
+    #tv-switch .segments button[aria-pressed=true] { background: #2a2018; color: var(--bronze); font-weight: 600; }
     #lights { margin-top: 10px; }
 
     .setting { display: grid; gap: 4px; padding: 6px 0; }
@@ -380,13 +401,33 @@
     .scene-editor .playlist label { font-size: 0.85rem; color: var(--muted); }
     #scene-now { margin-top: 6px; }
 
+    /* The Mood tab's contents: one line a chapter, with a glance of what it is set to */
+    #view-mood > section { display: none; }
+    #view-mood[data-chapter] > section.open { display: block; }
+    #view-mood[data-chapter] #mood-contents { display: none; }
+    #mood-contents .group {
+      margin: 14px 2px 2px; font-size: 0.8rem; color: var(--muted); font-variant-caps: all-small-caps; letter-spacing: 0.12em;
+    }
+    #mood-contents .group:first-child { margin-top: 0; }
+    #mood-contents a {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; min-height: 56px;
+      padding: 8px 2px; border-bottom: 1px solid var(--card-edge); color: var(--text); text-decoration: none;
+    }
+    #mood-contents a::after { content: "›"; grid-row: 1 / 3; grid-column: 2; color: var(--bronze-dim); font-size: 1.3rem; }
+    #mood-contents .title { font-size: 1.1rem; }
+    #mood-contents .glance { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+    #mood-contents .glance i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); }
+    #mood-contents .glance i.off { background: none; border: 1px dashed var(--muted); }
+    #mood-back { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: var(--bronze); text-decoration: none; }
+
     /* Laptops and tablets: Mood and Settings in two columns, the Table view stays one narrow column */
     @media (min-width: 900px) {
       main { max-width: 980px; }
       #view-table { width: 100%; max-width: 520px; margin: 0 auto; }
       /* Columns rather than a grid, so a short card doesn't leave a gap next to a long one */
-      #view-mood:not([hidden]), #view-settings:not([hidden]) { display: block; columns: 2; column-gap: 14px; }
-      #view-mood > section, #view-settings > section { break-inside: avoid; margin-bottom: 14px; }
+      #view-settings:not([hidden]) { display: block; columns: 2; column-gap: 14px; }
+      #view-settings > section { break-inside: avoid; margin-bottom: 14px; }
+      #view-mood { width: 100%; max-width: 640px; margin: 0 auto; }
       #save-bar { column-span: all; }
     }
 
@@ -457,27 +498,25 @@
       </dialog>
       <div id="phase-message" class="muted detail" role="status"></div>
     </section>
-    <section>
-      <h2>Elements</h2>
-      <div id="demo-banner" class="demo-banner detail" hidden></div>
-      <div id="elements" role="list"></div>
-      <div id="elements-summary" class="muted"></div>
-    </section>
     <section id="table-margin" aria-label="Lights and music">
       <div id="lights"></div>
       <div id="scene-now" hidden></div>
       <div id="music-status" hidden></div>
-      <div id="tv-switch" role="group" aria-label="What the TV shows">TV:
-        <button class="link" data-screen="game">Game</button>
-        <button class="link" data-screen="dark">Dark</button>
-        <button class="link" data-screen="raven">Raven</button>
+      <div id="tv-switch" role="group" aria-label="What the TV shows">
+        <span>The TV</span>
+        <span class="segments">
+          <button data-screen="game">Game</button><button data-screen="dark">Dark</button><button data-screen="raven">Raven</button>
+        </span>
       </div>
     </section>
   </div>
 
   <div id="view-mood" class="view" hidden>
-    <section>
-      <h2>Phases</h2>
+    <!-- The Mood tab opens on its contents: a chapter a line, with what it is set to now -->
+    <nav id="mood-contents" aria-label="Mood"></nav>
+    <a id="mood-back" href="#mood" hidden>‹ Mood</a>
+    <section data-chapter="phases" data-group="play">
+      <h2>Phase scenes</h2>
       <p class="muted detail">
         The light scene and the music of each phase. The scene is what the lights show while no element does; in
         combat the elements show over it. During a scenario's intro and combat, its own scene is used instead, or
@@ -486,19 +525,21 @@
       <div id="theme"></div>
       <div id="phase-scenes"></div>
       <div class="link-row"><button id="reset-phase-scenes" class="link">Reset the phase scenes to the defaults</button></div>
-      <h3>Scenarios</h3>
+    </section>
+    <section data-chapter="scenarios" data-group="play">
+      <h2>Scenario scenes</h2>
       <div id="scenario-now" class="muted detail"></div>
       <div id="scenario-scenes"></div>
       <div class="link-row"><button id="add-scenario-scene" class="link" hidden></button></div>
       <div id="surroundings-toggle"></div>
       <div id="scenes-message" class="muted detail" role="status"></div>
-      <!-- Sticks to the bottom while a scene or demo is tried out on the lights -->
-      <div id="preview-bar" hidden>
-        <span id="preview-text"></span>
-        <button id="stop-preview" class="secondary">Stop</button>
-      </div>
     </section>
-    <section>
+    <!-- Sticks to the bottom while a scene or demo is tried out on the lights -->
+    <div id="preview-bar" hidden>
+      <span id="preview-text"></span>
+      <button id="stop-preview" class="secondary">Stop</button>
+    </div>
+    <section data-chapter="shows" data-group="play">
       <h2>Light shows</h2>
       <div id="light-shows-toggle"></div>
       <div class="link-row">
@@ -507,17 +548,17 @@
       </div>
       <div id="light-show-message" class="muted detail" role="status"></div>
     </section>
-    <section>
+    <section data-chapter="colours" data-group="setup">
       <h2>Element colours</h2>
       <div id="element-colors"></div>
       <div id="element-colors-message" class="muted detail" role="status"></div>
       <div class="link-row"><button id="reset-colors" class="link">Reset all colours to the defaults</button></div>
     </section>
-    <section>
+    <section data-chapter="elements" data-group="setup">
       <h2>How the elements show</h2>
       <div id="settings"></div>
     </section>
-    <section>
+    <section data-chapter="demo" data-group="play">
       <h2>Demo</h2>
       <p class="muted detail">
         Tap an element to make it strong, again for waning, and again to clear it. The selected lights show them
@@ -588,6 +629,12 @@
   </p>
 </main>
 <div id="toast" role="status"></div>
+<div id="dock">
+<aside id="element-bar" aria-label="Elements" hidden>
+  <div id="element-bar-head"><span>Elements</span><span id="demo-banner" class="demo-banner" hidden></span><span id="element-bar-round"></span></div>
+  <div id="elements" role="list"></div>
+  <div id="elements-summary" class="visually-hidden" aria-live="polite"></div>
+</aside>
 <nav class="tabs" aria-label="Views">
   <a href="#table" data-view="table">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/></svg>
@@ -605,6 +652,7 @@
     Settings
   </a>
 </nav>
+</div>
 <script>
   const byId = (id) => document.getElementById(id);
 
@@ -707,6 +755,9 @@
     byId("demo-banner").textContent = demoRuns ? `Demo on the lights, ${formatSeconds(status.demo_seconds_left)} left` : "";
     const elements = Object.entries(demoRuns ? status.demo_elements : status.active_elements);
     renderElementTray(Object.fromEntries(elements));
+    byId("element-bar").hidden = status.game_phase !== "scenario_combat" && !demoRuns;
+    byId("element-bar-round").textContent = status.round && !demoRuns ? `Round ${status.round}` : "";
+    updateDockHeight();
     const strongest = elements.find(([, level]) => level === "FULL") ?? elements[0];
     document.body.dataset.element = strongest ? strongest[0] : "";
 
@@ -715,6 +766,7 @@
       : `The ${status.n_controlled_lights} lights follow the elements during combat`;
     renderDemo(status);
     renderPreview(status);
+    if (currentView === "mood" && !byId("view-mood").dataset.chapter) renderMoodContents();
     renderPhases(status.game_phase, status.game_phase_since);
     byId("music-status").hidden = status.music_status === null;
     byId("music-status").textContent = status.music_status ?? "";
@@ -1080,6 +1132,7 @@
     renderElementColors();
     renderScenes();
     renderMusic();
+    renderMoodContents();
   }
 
   // Copy from light: pick a light, and get the colour it shows now, e.g. one tuned in the WiZ or Hue app
@@ -1587,13 +1640,72 @@
   }
 
 
+  // The Mood tab: its contents, and one chapter at a time
+
+  const moodChapters = () => [...byId("view-mood").querySelectorAll("section[data-chapter]")];
+
+  function showChapter(chapter) {
+    const known = moodChapters().some((section) => section.dataset.chapter === chapter);
+    if (known) byId("view-mood").dataset.chapter = chapter;
+    else delete byId("view-mood").dataset.chapter;
+    byId("mood-back").hidden = !known;
+    for (const section of moodChapters()) section.classList.toggle("open", section.dataset.chapter === chapter);
+    if (known) window.scrollTo(0, 0);
+  }
+
+  const dots = (colors) => colors.map((color) => color
+    ? element("i", { style: `--c: ${color}` })
+    : element("i", { className: "off" }));
+
+  /** What each chapter is set to now, for its line in the contents. */
+  function chapterGlance(chapter) {
+    if (!settings) return [];
+    const { values } = settings;
+    const scenes = values.light_scenes;
+    switch (chapter) {
+      case "phases": return dots(phases.map(({ phase }) => scenes.phase_scenes[phase]?.color ?? null));
+      case "scenarios": {
+        const count = Object.keys(scenes.scenario_scenes).length;
+        const own = count === 0 ? "None has its own yet" : count === 1 ? "1 scenario has its own" : `${count} scenarios have their own`;
+        if (!scenes.scenario_surroundings) return [own];
+        return [count === 0 ? "Each by the surroundings its name suggests" : `${own}, the others by their name`];
+      }
+      case "shows": return [values.light_shows ? "On, at the combat start and the victory" : "Off"];
+      case "colours": return dots(Object.keys(ELEMENT_RUNES).map((name) => values.element_colors[name.toLowerCase()].color));
+      case "elements": return [values.light_mode.replace(/^./, (first) => first.toUpperCase())];
+      case "demo": return [lastStatus?.demo_elements ? `Running, ${formatSeconds(lastStatus.demo_seconds_left)} left` : "Try the elements without X-Haven"];
+      default: return [];
+    }
+  }
+
+  function renderMoodContents() {
+    const groups = { play: "During play", setup: "Set up once" };
+    byId("mood-contents").replaceChildren(...Object.entries(groups).flatMap(([group, title]) => [
+      element("div", { className: "group", textContent: title }),
+      ...moodChapters().filter((section) => section.dataset.group === group).map((section) => element("a", {
+        href: `#mood/${section.dataset.chapter}`,
+      }, [
+        element("span", { className: "title", textContent: section.querySelector("h2").textContent }),
+        element("span", { className: "glance" }, chapterGlance(section.dataset.chapter)),
+      ])),
+    ]));
+  }
+
+  // The dock's height, so what sits above it (toasts, bars, the end of the page) clears it
+  function updateDockHeight() {
+    document.body.style.setProperty("--dock", `${byId("dock").offsetHeight}px`);
+  }
+  new ResizeObserver(updateDockHeight).observe(byId("dock"));
+
   // Views, kept in the URL hash so the back button and a bookmark work
 
   let currentView = "table";
 
   function showView() {
     if (location.hash === "#setup") history.replaceState(null, "", "#settings");  // The tab's old name
-    const view = ["#mood", "#settings"].includes(location.hash) ? location.hash.slice(1) : "table";
+    const [hashView, chapter] = location.hash.slice(1).split("/");
+    const view = ["mood", "settings"].includes(hashView) ? hashView : "table";
+    showChapter(view === "mood" ? chapter : undefined);
     if (currentView === "settings" && view !== "settings" && hasUnsavedLights() &&
         !confirm("The light selection has unsaved changes. Leave without saving?")) {
       history.replaceState(null, "", "#settings");
