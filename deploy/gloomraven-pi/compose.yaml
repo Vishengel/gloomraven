@@ -32,6 +32,7 @@ services:
     network_mode: host  # The web UI is on port 4568
     depends_on:
       - x-haven-server
+      - ghs-server
     environment:
       # Amsterdam time for the log timestamps, as a POSIX rule because the slim image has no time zone files
       TZ: CET-1CEST,M3.5.0,M10.5.0/3
@@ -41,7 +42,8 @@ services:
       - path: .env
         required: false
     # For Hue: --sl_type hue --sl_ip <bridge ip>
-    command: ["--gl_ip", "127.0.0.1", "--sl_type", "wiz"]
+    # The campaign comes from Secretariat; its game code goes in .env as GHS_CODE
+    command: ["--gl_ip", "127.0.0.1", "--sl_type", "wiz", "--ghs_ip", "127.0.0.1"]
     # The Pi's sound cards, for the soundboard
     devices:
       - /dev/snd
