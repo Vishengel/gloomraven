@@ -149,7 +149,7 @@ def _game_state(air: ElementLevel) -> GameState:
     return game_state.model_copy(update={"element_state": {Element.AIR: air}})
 
 
-def test_infusing_air_plays_the_prank(sound_player: SoundPlayer):
+def test_infusing_air_plays_its_sound(sound_player: SoundPlayer):
     sound_player.save_sound("fart.mp3", b"")
     sound_player.set_options("fart", SoundOptions(play_on=[SoundTrigger.AIR_INFUSED]))
     sound_player.on_game_state(_game_state(ElementLevel.INERT))
@@ -160,7 +160,7 @@ def test_infusing_air_plays_the_prank(sound_player: SoundPlayer):
     assert FakePopen.started == [["play", "--no-show-progress", str(sound_player.sounds_path / "fart.mp3")]]
 
 
-def test_air_that_was_strong_at_the_start_plays_no_prank(sound_player: SoundPlayer):
+def test_air_that_was_strong_at_the_start_plays_no_sound(sound_player: SoundPlayer):
     sound_player.save_sound("fart.mp3", b"")
     sound_player.set_options("fart", SoundOptions(play_on=[SoundTrigger.AIR_INFUSED]))
 

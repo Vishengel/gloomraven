@@ -38,7 +38,7 @@ class SoundTrigger(StrEnum):
     """What in the game plays a sound by itself, besides its button."""
 
     VICTORY = "victory"  # Victory is pressed
-    AIR_INFUSED = "air_infused"  # Air becomes strong, for the fart prank
+    AIR_INFUSED = "air_infused"  # Air becomes strong, e.g. for a fart
 
 
 class SoundOptions(BaseModel):
@@ -59,7 +59,7 @@ class SoundPlayer:
     """
     Play your own sound files on the Pi's audio output, e.g. a fanfare when the scenario is won.
 
-    A ScenarioWonListener, a GameStateListener for the pranks, and a GamePhaseListener that stops a looping sound.
+    A ScenarioWonListener, a GameStateListener for the air sound, and a GamePhaseListener that stops a looping sound.
     SoX's play command does the playing, in a process of its own, so playing returns at once. A new sound cuts off
     the one still playing.
     """
@@ -155,7 +155,7 @@ class SoundPlayer:
         self._play_on(SoundTrigger.VICTORY)
 
     def on_game_state(self, game_state: GameState) -> None:
-        """Play the prank sound when air becomes strong, but not for air that was strong when Gloomraven started."""
+        """Play the air sound when air becomes strong, but not for air that was strong when Gloomraven started."""
         air_level = game_state.element_state.get(Element.AIR, ElementLevel.INERT)
         was_infused = self._air_level is not None and self._air_level != ElementLevel.FULL
         self._air_level = air_level
