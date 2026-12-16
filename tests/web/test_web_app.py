@@ -208,7 +208,7 @@ def test_an_uploaded_sound_is_listed(client_without_lights: TestClient):
 
     assert upload.status_code == 204
     assert client_without_lights.get("/api/sounds").json() == [
-        {"name": "victory", "loop_from": None, "play_on": ["victory"]}
+        {"name": "victory", "loop_from": None, "loop_to": None, "play_on": ["victory"]}
     ]
 
 
@@ -231,18 +231,20 @@ def test_a_loop_start_is_listed_with_the_sound(client_without_lights: TestClient
 
     assert actual.status_code == 204
     assert client_without_lights.get("/api/sounds").json() == [
-        {"name": "victory", "loop_from": 6.25, "play_on": ["victory"]}
+        {"name": "victory", "loop_from": 6.25, "loop_to": None, "play_on": ["victory"]}
     ]
 
 
 def test_a_sound_can_be_set_to_play_on_air(client_without_lights: TestClient):
     client_without_lights.put("/api/sounds/fart.mp3", content=b"prrt")
 
-    actual = client_without_lights.put("/api/sounds/fart/options", json={"loop_from": None, "play_on": ["air_infused"]})
+    actual = client_without_lights.put(
+        "/api/sounds/fart/options", json={"loop_from": None, "loop_to": None, "play_on": ["air_infused"]}
+    )
 
     assert actual.status_code == 204
     assert client_without_lights.get("/api/sounds").json() == [
-        {"name": "fart", "loop_from": None, "play_on": ["air_infused"]}
+        {"name": "fart", "loop_from": None, "loop_to": None, "play_on": ["air_infused"]}
     ]
 
 

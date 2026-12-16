@@ -14,6 +14,7 @@ from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
 from gloomraven.sounds.config import CONFIG
+from gloomraven.sounds.loop_renderer import LoopRenderError, forget_loop, render_loop
 from gloomraven.util import write_text_atomically
 
 logger = logging.getLogger(__name__)
@@ -24,6 +25,7 @@ VICTORY_SOUND_NAME = "victory"  # Plays when the scenario is won, until another 
 OPTIONS_FILE_NAME = "sounds.json"  # Next to the sounds, so they move together
 OLD_LOOP_STARTS_FILE_NAME = "loops.json"  # Before sounds.json: only the loop starts, by sound name
 LOOP_REPEATS = 999  # SoX's repeat needs a number: about an hour for a loop of a few seconds
+LOOP_CACHE_DIR_NAME = ".loops"  # The cut up looping sounds, made again when needed
 
 
 class SoundError(Exception):
@@ -44,6 +46,7 @@ class SoundTrigger(StrEnum):
 class SoundOptions(BaseModel):
     # Seconds into the sound where the part that repeats starts, until another sound, Stop or the next phase
     loop_from: float | None = Field(default=None, ge=0)
+    loop_to: float | None = Field(default=None, gt=0)  # Where the loop jumps back; None for the end of the sound
     play_on: list[SoundTrigger] = Field(default_factory=list)
 
 
@@ -101,6 +104,7 @@ class SoundPlayer:
         with self._lock:
             for path in sound_files:
                 path.unlink()
+            forget_loop(name, self.sounds_path / LOOP_CACHE_DIR_NAME)
             options = self._load_options()
             if options.pop(name, None) is not None:
                 self._save_options(options)
@@ -125,12 +129,24 @@ class SoundPlayer:
         if not sound_files:
             raise UnknownSoundError(f"There is no sound called {name!r} in {self.sounds_path}")
         sound_file = sound_files[0]
-        loop_from = self._load_options().get(name, SoundOptions()).loop_from
+        options = self._load_options().get(name, SoundOptions())
+        loop_from = options.loop_from
         args = ["play", "--no-show-progress", str(sound_file)]
         if loop_from is not None:
-            # The whole sound once, then from loop_from on over and over, from a second SoX that the first one reads
-            # as its next input. Without a gap, unlike starting a new process for each round
-            args.append(f"|sox {shlex.quote(str(sound_file))} -p trim {loop_from} repeat {LOOP_REPEATS}")
+            try:
+                intro_path, loop_path = render_loop(
+                    sound_file, loop_from, options.loop_to, self.sounds_path / LOOP_CACHE_DIR_NAME
+                )
+            except LoopRenderError as exc:
+                raise SoundError(f"Could not make the loop of {name}: {exc}") from exc
+            # The intro once, then the loop over and over from a second SoX that the first one reads as its next
+            # input, without a gap
+            args = [
+                "play",
+                "--no-show-progress",
+                str(intro_path),
+                f"|sox {shlex.quote(str(loop_path))} -p repeat {LOOP_REPEATS}",
+            ]
         with self._lock:
             self._stop()
             try:

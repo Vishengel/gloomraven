@@ -10,6 +10,7 @@ from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
+from gloomraven.sounds import sound_player as sound_player_module
 from gloomraven.sounds.sound_player import (
     Sound,
     SoundError,
@@ -47,7 +48,13 @@ class FakePopen:
 def sound_player(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SoundPlayer:
     FakePopen.started = []
     monkeypatch.setattr(subprocess, "Popen", FakePopen)
+    monkeypatch.setattr(sound_player_module, "render_loop", _fake_render_loop)
     return SoundPlayer(tmp_path / "sounds", sound_device="default")
+
+
+def _fake_render_loop(sound_file: Path, loop_from: float, loop_to: float | None, cache_path: Path) -> tuple[Path, Path]:
+    """Name the files the real one would make with SoX, which isn't faked by FakePopen."""
+    return cache_path / f"{sound_file.stem}.intro.wav", cache_path / f"{sound_file.stem}.loop.wav"
 
 
 def test_saved_sounds_are_listed_without_extension(sound_player: SoundPlayer):
@@ -103,10 +110,11 @@ def test_a_sound_with_a_loop_start_repeats_from_there(sound_player: SoundPlayer)
 
     sound_player.play("victory")
 
-    sound_file = sound_player.sounds_path / "victory.mp3"
+    cache_path = sound_player.sounds_path / ".loops"
+    loop_path = shlex.quote(str(cache_path / "victory.loop.wav"))
     assert sound_player.list_sounds() == [Sound(name="victory", loop_from=6.25, play_on=[SoundTrigger.VICTORY])]
     assert FakePopen.started == [
-        ["play", "--no-show-progress", str(sound_file), f"|sox {shlex.quote(str(sound_file))} -p trim 6.25 repeat 999"]
+        ["play", "--no-show-progress", str(cache_path / "victory.intro.wav"), f"|sox {loop_path} -p repeat 999"]
     ]
 
 
