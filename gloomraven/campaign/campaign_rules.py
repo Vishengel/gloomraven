@@ -36,3 +36,11 @@ def shop_price_modifier(reputation: int) -> int:
     if reputation >= 0:
         return -ceil((reputation - 2) / 4)
     return -floor((reputation + 2) / 4)
+
+
+# Experience needed for each level from level 2
+LEVEL_EXPERIENCE = [45, 95, 150, 210, 280, 350, 420, 500]
+
+
+def level_for_experience(experience: int) -> int:
+    return 1 + sum(experience >= needed for needed in LEVEL_EXPERIENCE)

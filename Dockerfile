@@ -31,7 +31,8 @@ ENV HOME=/data \
     SETTINGS_PATH=/data/settings.json \
     SPOTIFY_TOKEN_PATH=/data/spotify_token.json \
     LOG_PATH=/data/logs/gloomraven.jsonl \
-    SOUNDS_PATH=/data/sounds
+    SOUNDS_PATH=/data/sounds \
+    CAMPAIGN_REMINDERS_PATH=/data/campaign_reminders.json
 VOLUME /data
 
 ENTRYPOINT ["python", "-m", "gloomraven.main"]
