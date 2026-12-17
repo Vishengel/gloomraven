@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gloomraven.campaign.campaign_tracker import CampaignTracker
+from gloomraven.campaign.reminders import ReminderBook
 from gloomraven.data_model.ghs_game import GhsGame
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.gloomraven_manager import GloomravenManager
@@ -31,6 +32,7 @@ def _create_test_client(
         sound_player=SoundPlayer(tmp_path / "sounds"),
         ghs_client=None,
         campaign_tracker=campaign_tracker or CampaignTracker(),
+        reminder_book=ReminderBook(tmp_path / "campaign_reminders.json"),
     )
     return TestClient(app)
 
@@ -249,3 +251,9 @@ def test_campaign_from_secretariat(tmp_path: Path):
     assert actual["edition"] == "gh"
     assert actual["party"]["prosperity_level"] == 2
     assert actual["party"]["characters"][0]["name"] == "Grimbold"
+
+
+def test_unknown_reminder_is_not_found(client_without_lights: TestClient):
+    actual = client_without_lights.post("/api/campaign/reminders/99/done")
+
+    assert actual.status_code == 404

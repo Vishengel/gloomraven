@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from gloomraven.campaign.campaign_tracker import CampaignStatus, CampaignTracker
+from gloomraven.campaign.reminders import ReminderBook, UnknownReminderError
 from gloomraven.data_model.characters import CharacterOrMonster, MonsterCharacter
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.enums import Condition, MonsterType, RoundState, TurnState
@@ -307,6 +308,7 @@ def create_app(
     sound_player: SoundPlayer,
     ghs_client: GhsClient | None,
     campaign_tracker: CampaignTracker,
+    reminder_book: ReminderBook,
 ) -> FastAPI:
     app = FastAPI(title="Gloomraven")
     # Not saved: after a restart the TV shows the game again
@@ -351,8 +353,15 @@ def create_app(
             edition=game.party.edition or game.edition if game else None,
             party=campaign_tracker.get_party(),
             last_scenario=campaign_tracker.last_scenario,
-            reminders=[],
+            reminders=reminder_book.get_open(),
         )
+
+    @app.post("/api/campaign/reminders/{reminder_id}/done", status_code=204)
+    def mark_reminder_done(reminder_id: int) -> None:
+        try:
+            reminder_book.mark_done(reminder_id)
+        except UnknownReminderError as exc:
+            raise HTTPException(status_code=404, detail=f"No reminder {reminder_id}") from exc
 
     @app.get("/api/phases")
     def get_game_phases() -> list[GamePhaseOption]:
@@ -533,6 +542,7 @@ def start_web_server(
     sound_player: SoundPlayer,
     ghs_client: GhsClient | None,
     campaign_tracker: CampaignTracker,
+    reminder_book: ReminderBook,
 ) -> None:
     """Serve the web UI from a background thread, so the main thread keeps handling Ctrl+C and SIGTERM."""
     # No access log: every open page polls the status every few seconds
@@ -546,6 +556,7 @@ def start_web_server(
             sound_player,
             ghs_client,
             campaign_tracker,
+            reminder_book,
         ),
         host=CONFIG.web_host,
         port=CONFIG.web_port,

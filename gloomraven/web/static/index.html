@@ -226,6 +226,9 @@
 
     /* The phases as the route of the evening: a dashed path with a waypoint per phase, the current one a bronze
        diamond. The phases behind you fade, and one button moves the story on */
+    /* A long reminder wraps: its box stays by the first line */
+    #reminders .row { align-items: flex-start; }
+    #reminders .row input[type=checkbox] { margin-top: 0.2em; }
     #phases { position: relative; margin: 0; padding: 0; list-style: none; }
     #phases::before {
       content: ""; position: absolute; left: 9px; top: 22px; bottom: 22px; border-left: 1.5px dashed var(--card-edge);
@@ -478,6 +481,11 @@
       <div id="connection" class="status-line muted"><svg class="candle" viewBox="0 0 16 22" aria-hidden="true"><path class="flame" d="M8 1.5c2 2.3 2.8 3.9 2.8 5.3a2.8 2.8 0 0 1-5.6 0C5.2 5.4 6 3.8 8 1.5z"/><path class="core" d="M8 5.2c.8 1 1.1 1.7 1.1 2.3a1.1 1.1 0 0 1-2.2 0c0-.6.3-1.3 1.1-2.3z"/><path class="smoke" d="M8 9C6.6 7.6 9.4 6.4 8 4.8S9.2 2.4 8.4 1.2"/><path class="wick" d="M8 9.4v1.6"/><rect class="wax" x="5" y="11" width="6" height="9.5" rx="1"/></svg><span>Loading…</span></div>
       <div id="game-state-error" class="status-line bad detail" role="alert" hidden></div>
       <div id="stopped-warning" class="status-line bad detail" role="alert" hidden></div>
+    </section>
+    <!-- Filled from Secretariat's campaign: what changed and is worth a look in town -->
+    <section id="in-town" hidden>
+      <h2>In town</h2>
+      <div id="reminders"></div>
     </section>
     <section>
       <h2>The story so far</h2>
@@ -782,6 +790,42 @@
     byId("scenario").classList.toggle("muted", name === null);
     byId("round").hidden = round === null;
     byId("round").replaceChildren("Round ", element("b", { textContent: round ?? "" }));
+  }
+
+  // Campaign reminders from Secretariat, ticked off one by one
+
+  let reminderKeys = "";
+
+  function renderReminders(reminders) {
+    const keys = reminders.map((reminder) => reminder.id).join(",");
+    if (keys === reminderKeys) return;  // Keeps a tick that is still on its way
+    reminderKeys = keys;
+    byId("in-town").hidden = !reminders.length;
+    byId("reminders").replaceChildren(...reminders.map((reminder) => {
+      const checkbox = element("input", { type: "checkbox" });
+      checkbox.addEventListener("change", () => markReminderDone(reminder.id, checkbox));
+      return element("label", { className: "row" }, [checkbox, element("span", { textContent: reminder.text })]);
+    }));
+  }
+
+  async function markReminderDone(id, checkbox) {
+    try {
+      const response = await fetch(`/api/campaign/reminders/${id}/done`, { method: "POST" });
+      if (!response.ok) throw new Error(response.statusText);
+      await refreshCampaign();
+    } catch {
+      checkbox.checked = false;
+      showToast("Could not tick off the reminder", true);
+    }
+  }
+
+  async function refreshCampaign() {
+    try {
+      const response = await fetch("/api/campaign");
+      renderReminders((await response.json()).reminders);
+    } catch {
+      // The status line already says when Gloomraven can't be reached
+    }
   }
 
   // Game phases: the list comes from the server, so it is defined in one place
@@ -1734,6 +1778,8 @@
     loadPlaylists();
   });
   setInterval(refresh, 2000);
+  refreshCampaign();
+  setInterval(refreshCampaign, 5000);  // The campaign only changes between scenarios
   callLightsApi("GET", "/api/lights");
 </script>
 </body>

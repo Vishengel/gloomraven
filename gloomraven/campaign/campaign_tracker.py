@@ -9,6 +9,7 @@ from gloomraven.campaign.campaign_rules import (
     prosperity_level,
     shop_price_modifier,
 )
+from gloomraven.campaign.reminders import Reminder
 from gloomraven.data_model.ghs_game import GhsCharacter, GhsCharacterProgress, GhsGame, GhsScenario
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ class CampaignStatus(BaseModel):
     edition: str | None
     party: CampaignParty | None  # None until Secretariat sent a game
     last_scenario: LastScenario | None  # Since Gloomraven started
-    reminders: list[str]  # Not filled yet
+    reminders: list[Reminder]  # What to check in town, until ticked off
 
 
 def _character_key(character: GhsCharacter) -> tuple[str, str]:
