@@ -14,6 +14,7 @@ from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHav
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.log_config import configure_logging
 from gloomraven.music.config import CONFIG as MUSIC_CONFIG
+from gloomraven.music.music_ducker import MusicDucker
 from gloomraven.music.music_player import MusicPlayer
 from gloomraven.music.spotify_client import SpotifyClient
 from gloomraven.settings import SettingsStore
@@ -84,11 +85,13 @@ if __name__ == "__main__":
     settings = settings_store.load()
     if gloomraven_manager.smartlight_controller:
         gloomraven_manager.smartlight_controller.apply_settings(settings)
-    music_player = MusicPlayer(SpotifyClient()) if MUSIC_CONFIG.spotify_configured else None
+    spotify_client = SpotifyClient() if MUSIC_CONFIG.spotify_configured else None
+    music_player = MusicPlayer(spotify_client) if spotify_client else None
     if music_player:
         music_player.apply_settings(settings.music)
         gloomraven_manager.add_game_phase_listener(music_player)
-    sound_player = SoundPlayer()
+    # The music goes softer while a sound plays
+    sound_player = SoundPlayer(ducker=MusicDucker(spotify_client) if spotify_client else None)
     gloomraven_manager.add_scenario_won_listener(sound_player)
     gloomraven_manager.add_game_phase_listener(sound_player)
     gloomraven_manager.add_game_state_listener(sound_player)

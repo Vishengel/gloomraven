@@ -231,3 +231,42 @@ def test_a_deleted_sound_is_gone_with_its_options(sound_player: SoundPlayer):
 
     assert sound_player.list_sounds() == []
     assert "chest" not in (sound_player.sounds_path / "sounds.json").read_text()
+
+
+class FakeDucker:
+    def __init__(self):
+        self.calls: list[str] = []
+        self.restored = Event()
+
+    def duck(self) -> None:
+        self.calls.append("duck")
+
+    def restore(self) -> None:
+        self.calls.append("restore")
+        self.restored.set()
+
+
+def test_the_music_is_turned_down_while_a_sound_plays(tmp_path: Path, sound_player: SoundPlayer):
+    ducker = FakeDucker()
+    ducking_player = SoundPlayer(tmp_path / "sounds", sound_device="default", ducker=ducker)
+    ducking_player.save_sound("chest.mp3", b"")
+
+    ducking_player.play("chest")
+    assert ducker.calls == ["duck"]
+    ducking_player.stop()
+
+    assert ducker.restored.wait(timeout=2)
+    assert ducker.calls == ["duck", "restore"]
+
+
+def test_a_sound_cut_off_by_the_next_one_leaves_the_music_down(tmp_path: Path, sound_player: SoundPlayer):
+    ducker = FakeDucker()
+    ducking_player = SoundPlayer(tmp_path / "sounds", sound_device="default", ducker=ducker)
+    ducking_player.save_sound("chest.mp3", b"")
+    ducking_player.save_sound("fart.mp3", b"")
+
+    ducking_player.play("chest")
+    ducking_player.play("fart")
+
+    assert not ducker.restored.wait(timeout=0.2)
+    assert ducker.calls == ["duck", "duck"]
