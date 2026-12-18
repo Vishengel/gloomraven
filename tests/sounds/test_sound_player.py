@@ -177,6 +177,18 @@ def test_air_that_was_strong_at_the_start_plays_no_sound(sound_player: SoundPlay
     assert FakePopen.started == []
 
 
+def test_air_infused_after_another_sound_still_plays_its_sound(sound_player: SoundPlayer):
+    sound_player.save_sound("fart.mp3", b"")
+    sound_player.save_sound("chest.mp3", b"")
+    sound_player.set_options("fart", SoundOptions(play_on=[SoundTrigger.AIR_INFUSED]))
+    sound_player.on_game_state(_game_state(ElementLevel.HALF))
+
+    sound_player.play("chest")
+    sound_player.on_game_state(_game_state(ElementLevel.FULL))
+
+    assert FakePopen.started[-1] == ["play", "--no-show-progress", str(sound_player.sounds_path / "fart.mp3")]
+
+
 def test_the_victory_sound_loops_its_fanfare_music_by_default(sound_player: SoundPlayer):
     sound_player.save_sound("victory.mp3", b"")
 
