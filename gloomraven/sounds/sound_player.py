@@ -7,6 +7,7 @@ import subprocess
 from enum import StrEnum
 from pathlib import Path
 from threading import Lock, Thread
+from typing import Protocol
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
@@ -59,13 +60,23 @@ class Sound(SoundOptions):
 _OPTIONS_ADAPTER = TypeAdapter(dict[str, SoundOptions])
 
 
+class Ducker(Protocol):
+    """Something that turns other audio down while a sound plays, like the Spotify music."""
+
+    def duck(self) -> None:
+        """Turn down: a sound starts. Must return at once."""
+
+    def restore(self) -> None:
+        """Turn back up: the last sound ended or was stopped. Must return at once."""
+
+
 class SoundPlayer:
     """
     Play your own sound files on the Pi's audio output, e.g. a fanfare when the scenario is won.
 
     A ScenarioWonListener, a GameStateListener for the air sound, and a GamePhaseListener that stops a looping sound.
     SoX's play command does the playing, in a process of its own, so playing returns at once. A new sound cuts off
-    the one still playing.
+    the one still playing. A ducker, if given, turns the music down while a sound plays.
     """
 
     def __init__(
@@ -73,8 +84,10 @@ class SoundPlayer:
         sounds_path: Path = CONFIG.sounds_path,
         sound_driver: str = CONFIG.sound_driver,
         sound_device: str = CONFIG.sound_device,
+        ducker: Ducker | None = None,
     ):
         self.sounds_path = sounds_path
+        self.ducker = ducker
         self.sound_driver = sound_driver
         self.sound_device = sound_device
         self._process: subprocess.Popen | None = None
@@ -170,7 +183,9 @@ class SoundPlayer:
             except OSError as exc:
                 raise SoundError(f"Could not start SoX's play command: {exc}") from exc
             self._is_looping = loop_from is not None
-            Thread(target=self._log_failure, args=(self._process, name), daemon=True, name="sound").start()
+            Thread(target=self._wait_for_end, args=(self._process, name), daemon=True, name="sound").start()
+        if self.ducker:
+            self.ducker.duck()
         logger.info("Playing the sound %s%s", sound_file.name, f", looping from {loop_from} s" if loop_from else "")
 
     def stop(self) -> None:
@@ -244,9 +259,16 @@ class SoundPlayer:
             self._process.terminate()
         self._is_looping = False
 
-    @staticmethod
-    def _log_failure(process: subprocess.Popen, name: str) -> None:
-        """Wait for the sound to end, and log SoX's error if it failed, e.g. on a wrong SOUND_DEVICE."""
+    def _wait_for_end(self, process: subprocess.Popen, name: str) -> None:
+        """
+        Wait for the sound to end, and log SoX's error if it failed, e.g. on a wrong SOUND_DEVICE.
+
+        Turns the other audio back up, unless a next sound cut this one off.
+        """
         _, stderr = process.communicate()
-        if process.returncode not in (0, -signal.SIGTERM):  # SIGTERM: cut off by the next sound
+        if process.returncode not in (0, -signal.SIGTERM):  # SIGTERM: cut off by the next sound or Stop
             logger.warning("Could not play the sound %s: %s", name, stderr.decode(errors="replace").strip())
+        with self._lock:
+            is_last_sound = process is self._process
+        if is_last_sound and self.ducker:
+            self.ducker.restore()
