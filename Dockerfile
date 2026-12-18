@@ -8,9 +8,9 @@ ENV PYTHONUNBUFFERED=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH"
 
-# SoX plays the sounds on the Pi's audio output
+# SoX plays the sounds on the Pi's audio output, straight to ALSA or through PipeWire's PulseAudio server
 RUN apt-get update \
-    && apt-get install --no-install-recommends -y sox libsox-fmt-mp3 \
+    && apt-get install --no-install-recommends -y sox libsox-fmt-mp3 libsox-fmt-pulse \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
