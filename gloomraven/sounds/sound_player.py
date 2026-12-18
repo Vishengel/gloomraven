@@ -234,7 +234,6 @@ class SoundPlayer:
         if self._process is not None and self._process.poll() is None:
             self._process.terminate()
         self._is_looping = False
-        self._air_level: ElementLevel | None = None  # In the previous game state, to see air being infused
 
     @staticmethod
     def _log_failure(process: subprocess.Popen, name: str) -> None:
