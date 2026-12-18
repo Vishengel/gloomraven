@@ -215,10 +215,7 @@
     }
     .sound-row:first-child { border-top: 0; }
     .sound-row .name { font-weight: 600; }
-    /* What plays it, then for the Victory sound where it loops from and, once that's set, to */
-    .sound-row .options { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-    .sound-row .options:has(> label:nth-child(2):not([hidden])) { grid-template-columns: minmax(0, 1fr) 6.5rem; }
-    .sound-row .options:has(> label:nth-child(3):not([hidden])) { grid-template-columns: minmax(0, 1fr) 6rem 6rem; }
+    .sound-row .options { grid-column: 1 / -1; display: grid; gap: 8px; }
     .sound-row label { display: grid; gap: 2px; font-size: 0.85rem; color: var(--muted); }
     .sound-row input[type=number], #sound-name {
       width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--card-edge); border-radius: 6px;
@@ -618,9 +615,8 @@
     <section>
       <h2>Your sounds</h2>
       <p class="muted detail">
-        A sound can also play by itself: on Victory, or when air is infused. The Victory sound can loop: it plays
-        once, then repeats the part from "Loop from" to "Loop to" (or the end), until you pick a phase, play another
-        sound or press Stop.
+        A sound can also play by itself: on Victory, or when air is infused. The sound called victory loops
+        after its fanfare, until you pick a phase, play another sound or press Stop.
       </p>
       <div id="sound-list"></div>
       <h3>Add a sound</h3>
@@ -1744,7 +1740,7 @@
   }
 
 
-  // Sounds, played on the Pi. Each can loop from a second in, and play by itself on Victory or when air is infused
+  // Sounds, played on the Pi. Each can play by itself on Victory or when air is infused; victory loops
 
   const SOUND_TRIGGERS = { victory: "On Victory", air_infused: "When air is infused" };
   let sounds = [];
@@ -1790,29 +1786,14 @@
   }
 
   function soundRow(sound) {
-    const loopInput = element("input", {
-      type: "number", min: "0", step: "0.001", value: sound.loop_from ?? "", placeholder: "Once",
-    });
-    const loopToInput = element("input", {
-      type: "number", min: "0", step: "0.001", value: sound.loop_to ?? "", placeholder: "The end",
-    });
     const triggerSelect = element("select", {}, [
       element("option", { value: "", textContent: "Only its button" }),
       ...Object.entries(SOUND_TRIGGERS).map(([value, text]) => element("option", { value, textContent: text })),
     ]);
     triggerSelect.value = sound.play_on[0] ?? "";
-    // Only the Victory sound loops: the music after the fanfare
-    const isVictorySound = triggerSelect.value === "victory";
-    const loopLabel = element("label", { hidden: !isVictorySound }, ["Loop from (s)", loopInput]);
-    const loopToLabel = element("label", { hidden: !isVictorySound || loopInput.value === "" }, ["Loop to (s)", loopToInput]);
     const save = async () => {
-      const isVictory = triggerSelect.value === "victory";
-      const loopFrom = loopInput.value === "" || !isVictory ? null : Number(loopInput.value);
-      const loopTo = loopToInput.value === "" || loopFrom === null ? null : Number(loopToInput.value);
       try {
         await callSoundsApi("PUT", `/${sound.name}/options`, {
-          loop_from: loopFrom,
-          loop_to: loopTo,
           play_on: triggerSelect.value ? [triggerSelect.value] : [],
         });
         showToast("Saved");
@@ -1821,8 +1802,6 @@
         showToast(`Not saved: ${error.message}`, true);
       }
     };
-    loopInput.addEventListener("change", save);
-    loopToInput.addEventListener("change", save);
     triggerSelect.addEventListener("change", save);
     const deleteButton = element("button", { className: "link", textContent: "Delete" });
     deleteButton.addEventListener("click", async () => {
@@ -1840,8 +1819,6 @@
       deleteButton,
       element("div", { className: "options" }, [
         element("label", {}, ["Plays by itself", triggerSelect]),
-        loopLabel,
-        loopToLabel,
       ]),
     ]);
   }
