@@ -22,8 +22,10 @@ logger = logging.getLogger(__name__)
 # Only plain names, so a name from the web UI can't point outside the sounds folder
 SOUND_FILE_NAME_PATTERN = re.compile(r"^[\w-]+\.(mp3|wav|ogg|flac)$")
 VICTORY_SOUND_NAME = "victory"  # Plays when the scenario is won, until another sound is set to
+# Where the menu music after Final Fantasy's victory fanfare repeats, in Jelle's victory.mp3: two bars, with the jump
+# back on a beat. A sound called victory loops there unless its options say otherwise
+VICTORY_LOOP_FROM, VICTORY_LOOP_TO = 6.02, 9.70
 OPTIONS_FILE_NAME = "sounds.json"  # Next to the sounds, so they move together
-OLD_LOOP_STARTS_FILE_NAME = "loops.json"  # Before sounds.json: only the loop starts, by sound name
 LOOP_REPEATS = 999  # SoX's repeat needs a number: about an hour for a loop of a few seconds
 LOOP_CACHE_DIR_NAME = ".loops"  # The cut up looping sounds, made again when needed
 
@@ -55,7 +57,6 @@ class Sound(SoundOptions):
 
 
 _OPTIONS_ADAPTER = TypeAdapter(dict[str, SoundOptions])
-_OLD_LOOP_STARTS_ADAPTER = TypeAdapter(dict[str, float])
 
 
 class SoundPlayer:
@@ -81,7 +82,7 @@ class SoundPlayer:
             return []
         options = self._load_options()
         names = {path.stem for path in self.sounds_path.iterdir() if SOUND_FILE_NAME_PATTERN.match(path.name)}
-        return [Sound(name=name, **options.get(name, SoundOptions()).model_dump()) for name in sorted(names)]
+        return [Sound(name=name, **self._options_for(name, options).model_dump()) for name in sorted(names)]
 
     def save_sound(self, file_name: str, content: bytes) -> None:
         """Add a sound, or replace the one with the same name, whatever its extension."""
@@ -129,7 +130,7 @@ class SoundPlayer:
         if not sound_files:
             raise UnknownSoundError(f"There is no sound called {name!r} in {self.sounds_path}")
         sound_file = sound_files[0]
-        options = self._load_options().get(name, SoundOptions())
+        options = self._options_for(name, self._load_options())
         loop_from = options.loop_from
         args = ["play", "--no-show-progress", str(sound_file)]
         if loop_from is not None:
@@ -211,13 +212,18 @@ class SoundPlayer:
             return {}
 
     def _load_old_options(self) -> dict[str, SoundOptions]:
-        """Read what came before sounds.json: the loop starts in loops.json, and victory playing on Victory."""
-        old_path = self.sounds_path / OLD_LOOP_STARTS_FILE_NAME
-        loop_starts = _OLD_LOOP_STARTS_ADAPTER.validate_json(old_path.read_bytes()) if old_path.exists() else {}
-        options = {name: SoundOptions(loop_from=loop_from) for name, loop_from in loop_starts.items()}
+        """Before sounds.json, a sound called victory played on Victory."""
         if self._find_sound_files(VICTORY_SOUND_NAME):
-            options.setdefault(VICTORY_SOUND_NAME, SoundOptions()).play_on.append(SoundTrigger.VICTORY)
-        return options
+            return {VICTORY_SOUND_NAME: SoundOptions(play_on=[SoundTrigger.VICTORY])}
+        return {}
+
+    @staticmethod
+    def _options_for(name: str, options: dict[str, SoundOptions]) -> SoundOptions:
+        """Give the victory sound its loop, which has no field in the web UI."""
+        sound_options = options.get(name, SoundOptions())
+        if name == VICTORY_SOUND_NAME and sound_options.loop_from is None:
+            return sound_options.model_copy(update={"loop_from": VICTORY_LOOP_FROM, "loop_to": VICTORY_LOOP_TO})
+        return sound_options
 
     def _save_options(self, options: dict[str, SoundOptions]) -> None:
         """Call with the lock held."""
