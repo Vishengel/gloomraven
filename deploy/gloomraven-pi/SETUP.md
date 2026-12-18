@@ -99,32 +99,10 @@ ss -ltn | grep 4713   # should show 127.0.0.1:4713
 
 Only the Pi itself can reach that port.
 
-PipeWire turns an HDMI port off when the TV was off as it started, and then plays on the headphone jack. So give it
-a fixed sink on the TV's port, HDMI 1 (furthest from the USB-C power), which also works when the TV was off:
-
-```bash
-mkdir -p ~/.config/pipewire/pipewire.conf.d
-cat > ~/.config/pipewire/pipewire.conf.d/gloomraven-tv.conf <<'CONF'
-context.objects = [
-    { factory = adapter
-        args = {
-            factory.name = api.alsa.pcm.sink
-            node.name = "tv-hdmi"
-            node.description = "TV (HDMI)"
-            media.class = "Audio/Sink"
-            api.alsa.path = "default:CARD=vc4hdmi1"
-            audio.rate = 48000
-            audio.channels = 2
-            audio.position = [ FL FR ]
-            priority.session = 2000
-            priority.driver = 2000
-        }
-    }
-]
-CONF
-systemctl --user restart pipewire pipewire-pulse wireplumber
-wpctl status   # "TV (HDMI)" should have the * of the default sink; else: wpctl set-default <its number>
-```
+The sound goes to PipeWire's default sink, which must be the TV's HDMI port: check for the `*` in `wpctl status`,
+and pick it with `wpctl set-default <its number>`. PipeWire remembers that. When the Pi started with the TV off, its
+HDMI ports are off and the sound goes to the headphone jack: turn the TV on and run
+`systemctl --user restart wireplumber`.
 
 The Spotify speaker **Woonkamer** is a stack of its own, for any app: in Dockge, **+ Compose**, name it
 `woonkamer-speaker`, paste `deploy/woonkamer-speaker/compose.yaml` and **Deploy**. Pick Woonkamer in the Spotify app
