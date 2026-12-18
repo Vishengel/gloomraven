@@ -55,13 +55,13 @@ services:
     restart: unless-stopped
 
   spotify-speaker:
-    # librespot: the Pi shows up in the Spotify app as the speaker "Gloomraven". Pick it there once, and the phase
+    # librespot: the Pi shows up in the Spotify app as the speaker "Woonkamer", for any app, not only Gloomraven. Pick it there once, and the phase
     # playlists play on it. Pin a version once it works
     image: giof71/librespot:latest
     container_name: spotify-speaker
     network_mode: host  # The Spotify app finds it on the LAN
     environment:
-      DEVICE_NAME: Gloomraven
+      DEVICE_NAME: Woonkamer
       DEVICE_TYPE: speaker
       BITRATE: "320"
       INITIAL_VOLUME: "60"
