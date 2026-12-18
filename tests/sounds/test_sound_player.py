@@ -25,9 +25,11 @@ class FakePopen:
     """Stands in for SoX, which isn't installed where the tests run."""
 
     started: ClassVar[list[list[str]]] = []
+    envs: ClassVar[list[dict[str, str]]] = []
 
-    def __init__(self, args: list[str], **_):
+    def __init__(self, args: list[str], env: dict[str, str] | None = None, **_):
         FakePopen.started.append(args)
+        FakePopen.envs.append(env or {})
         self.returncode: int | None = None
         self._terminated = Event()
 
@@ -47,6 +49,7 @@ class FakePopen:
 @pytest.fixture
 def sound_player(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SoundPlayer:
     FakePopen.started = []
+    FakePopen.envs = []
     monkeypatch.setattr(subprocess, "Popen", FakePopen)
     monkeypatch.setattr(sound_player_module, "render_loop", _fake_render_loop)
     return SoundPlayer(tmp_path / "sounds", sound_device="default")
@@ -175,6 +178,18 @@ def test_air_that_was_strong_at_the_start_plays_no_sound(sound_player: SoundPlay
     sound_player.on_game_state(_game_state(ElementLevel.FULL))
 
     assert FakePopen.started == []
+
+
+def test_sox_plays_on_the_set_driver_and_device(tmp_path: Path, sound_player: SoundPlayer):
+    pulse_player = SoundPlayer(tmp_path / "sounds", sound_driver="pulseaudio", sound_device="default")
+    hdmi_player = SoundPlayer(tmp_path / "sounds", sound_driver="alsa", sound_device="default:CARD=vc4hdmi1")
+    pulse_player.save_sound("chest.mp3", b"")
+
+    pulse_player.play("chest")
+    hdmi_player.play("chest")
+
+    assert (FakePopen.envs[0]["AUDIODRIVER"], FakePopen.envs[0].get("AUDIODEV")) == ("pulseaudio", None)
+    assert (FakePopen.envs[1]["AUDIODRIVER"], FakePopen.envs[1]["AUDIODEV"]) == ("alsa", "default:CARD=vc4hdmi1")
 
 
 def test_air_infused_after_another_sound_still_plays_its_sound(sound_player: SoundPlayer):

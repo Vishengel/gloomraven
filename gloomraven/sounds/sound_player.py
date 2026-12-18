@@ -68,8 +68,14 @@ class SoundPlayer:
     the one still playing.
     """
 
-    def __init__(self, sounds_path: Path = CONFIG.sounds_path, sound_device: str = CONFIG.sound_device):
+    def __init__(
+        self,
+        sounds_path: Path = CONFIG.sounds_path,
+        sound_driver: str = CONFIG.sound_driver,
+        sound_device: str = CONFIG.sound_device,
+    ):
         self.sounds_path = sounds_path
+        self.sound_driver = sound_driver
         self.sound_device = sound_device
         self._process: subprocess.Popen | None = None
         self._is_looping = False
@@ -148,13 +154,16 @@ class SoundPlayer:
                 str(intro_path),
                 f"|sox {shlex.quote(str(loop_path))} -p repeat {LOOP_REPEATS}",
             ]
+        # AUDIODRIVER and AUDIODEV pick SoX's output. Without AUDIODEV it plays on the driver's default
+        env = {**os.environ, "AUDIODRIVER": self.sound_driver}
+        if self.sound_device != "default":
+            env["AUDIODEV"] = self.sound_device
         with self._lock:
             self._stop()
             try:
-                # AUDIODEV picks the ALSA device for SoX
                 self._process = subprocess.Popen(
                     args,
-                    env={**os.environ, "AUDIODRIVER": "alsa", "AUDIODEV": self.sound_device},
+                    env=env,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.PIPE,
                 )
