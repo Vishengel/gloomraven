@@ -271,7 +271,7 @@
       position: absolute; inset: 0; z-index: 5; background: #000;
       opacity: 0; visibility: hidden; transition: opacity 1.5s, visibility 0s 1.5s;
     }
-    #stage[data-screen=dark] #curtain { opacity: 1; visibility: visible; transition: opacity 1.5s; }
+    #stage:is([data-screen=dark], [data-screen=off]) #curtain { opacity: 1; visibility: visible; transition: opacity 1.5s; }
     #raven-page {
       position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 30px;
       background:

@@ -126,7 +126,7 @@ def test_tv_screen_is_picked_on_the_phone(client_without_lights: TestClient):
 
     actual = client_without_lights.put("/api/tv", json={"screen": "dark"}).json()
 
-    assert before["tv_screen"] == "game"
+    assert before["tv_screen"] == "off"
     assert actual["tv_screen"] == "dark"
     assert client_without_lights.get("/api/status").json()["tv_screen"] == "dark"
 
