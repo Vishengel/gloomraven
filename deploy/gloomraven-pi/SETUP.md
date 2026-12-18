@@ -100,7 +100,7 @@ ss -ltn | grep 4713   # should show 127.0.0.1:4713
 Only the Pi itself can reach that port. `wpctl status` shows where the sound goes: the default sink (`*`) must be
 the TV's HDMI port. The TV sits on the port next to the USB-C power when the sink is `vc4hdmi1`.
 
-`spotify-speaker` shows up in the Spotify app as the speaker **Gloomraven**. Pick it there once, and Gloomraven plays
+`spotify-speaker` shows up in the Spotify app as the speaker **Woonkamer**, for any app. Pick it there once, and Gloomraven plays
 each phase's playlist on it. The music goes softer while a sound plays.
 
 ## Updating
