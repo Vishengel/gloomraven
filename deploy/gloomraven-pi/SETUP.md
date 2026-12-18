@@ -80,6 +80,29 @@ In the X-Haven app: Settings → connect as client, enter `192.168.1.50`
 and port `4567`. Nobody needs to "host" any more; every device is a client.
 The first device to connect pushes its game state; others then sync.
 
+## 5. Sound and Spotify over the TV
+
+The Pi plays the sounds and Spotify over HDMI into the TV, mixed by PipeWire, which the Pi's desktop already runs
+(as the user that logs in, uid 1000). Gloomraven's container reaches PipeWire on `127.0.0.1:4713`, so PipeWire
+must listen there too. Once, as that user on the Pi:
+
+```bash
+mkdir -p ~/.config/pipewire/pipewire-pulse.conf.d
+cat > ~/.config/pipewire/pipewire-pulse.conf.d/gloomraven-tcp.conf <<'CONF'
+pulse.properties = {
+    server.address = [ "unix:native" { address = "tcp:127.0.0.1:4713" client.access = "unrestricted" } ]
+}
+CONF
+systemctl --user restart pipewire-pulse
+ss -ltn | grep 4713   # should show 127.0.0.1:4713
+```
+
+Only the Pi itself can reach that port. `wpctl status` shows where the sound goes: the default sink (`*`) must be
+the TV's HDMI port. The TV sits on the port next to the USB-C power when the sink is `vc4hdmi1`.
+
+`spotify-speaker` shows up in the Spotify app as the speaker **Gloomraven**. Pick it there once, and Gloomraven plays
+each phase's playlist on it. The music goes softer while a sound plays.
+
 ## Updating
 
 **Update** in Dockge (pulls the latest images and restarts), or `docker compose pull && docker compose up -d` in
