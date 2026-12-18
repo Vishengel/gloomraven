@@ -52,6 +52,7 @@ class SceneStatus(BaseModel):
 class TvScreen(StrEnum):
     """What the TV shows, picked on the phone."""
 
+    OFF = "off"  # No TV page: the kiosk script on the Pi closes the browser (deploy/tv-kiosk)
     GAME = "game"  # The game: scenario, elements, party and enemies, the route
     DARK = "dark"  # Black, so the TV gives off no light in the room
     RAVEN = "raven"  # A calm waiting screen with the logo, e.g. while the table is set up
@@ -311,8 +312,8 @@ def create_app(
     reminder_book: ReminderBook,
 ) -> FastAPI:
     app = FastAPI(title="Gloomraven")
-    # Not saved: after a restart the TV shows the game again
-    tv_screen = TvScreen.GAME
+    # Not saved: after a restart the TV is off, so the Pi opens no browser until the phone asks for it
+    tv_screen = TvScreen.OFF
 
     def get_brand() -> SupportedBrands:
         if brand is None:
