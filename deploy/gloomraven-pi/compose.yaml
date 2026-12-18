@@ -36,21 +36,51 @@ services:
     environment:
       # Amsterdam time for the log timestamps, as a POSIX rule because the slim image has no time zone files
       TZ: CET-1CEST,M3.5.0,M10.5.0/3
-      # The sounds play on the Pi 4's first HDMI port, into the TV. alsa-lib converts them to HDMI's format
-      SOUND_DEVICE: default:CARD=vc4hdmi0
+      # The sounds play through PipeWire on the Pi, so they mix with Spotify, into the TV over HDMI.
+      # PipeWire listens on 127.0.0.1:4713 for this, see SETUP.md. Without PipeWire:
+      # SOUND_DRIVER: alsa and SOUND_DEVICE: default:CARD=vc4hdmi1 (the HDMI port furthest from the USB-C power)
+      SOUND_DRIVER: pulseaudio
+      PULSE_SERVER: tcp:127.0.0.1:4713
     env_file:
       - path: .env
         required: false
     # For Hue: --sl_type hue --sl_ip <bridge ip>
     # The campaign comes from Secretariat; its game code goes in .env as GHS_CODE
     command: ["--gl_ip", "127.0.0.1", "--sl_type", "wiz", "--ghs_ip", "127.0.0.1"]
-    # The Pi's sound cards, for the soundboard
+    # The Pi's sound cards, for SOUND_DRIVER alsa
     devices:
       - /dev/snd
     volumes:
       - gloomraven-data:/data
     restart: unless-stopped
 
+  spotify-speaker:
+    # librespot: the Pi shows up in the Spotify app as the speaker "Gloomraven". Pick it there once, and the phase
+    # playlists play on it. Pin a version once it works
+    image: giof71/librespot:latest
+    container_name: spotify-speaker
+    network_mode: host  # The Spotify app finds it on the LAN
+    environment:
+      DEVICE_NAME: Gloomraven
+      DEVICE_TYPE: speaker
+      BITRATE: "320"
+      INITIAL_VOLUME: "60"
+      BACKEND: pulseaudio
+      # Plays as the Pi's desktop user (jelle, uid 1000), through that user's PipeWire
+      PUID: "1000"
+      PGID: "1000"
+      ENABLE_SYSTEM_CACHE: "Y"  # Keeps the Spotify login, so the speaker stays in the app after a restart
+    volumes:
+      # All of /run/user, so PipeWire's socket also shows up when the desktop user logs in after the stack started
+      - type: bind
+        source: /run/user
+        target: /run/user
+        bind:
+          propagation: rslave
+      - spotify-speaker-cache:/data/system-cache
+    restart: unless-stopped
+
 volumes:
   gloomraven-data:
   ghs-data:
+  spotify-speaker-cache:
