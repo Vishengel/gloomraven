@@ -159,6 +159,23 @@ class SpotifyClient:
         self._call(self._spotify.start_playback, device_id=device["id"], uris=track_uris[: self.PLAY_TRACK_LIMIT])
         return device["name"]
 
+    def fetch_playing_volume(self) -> tuple[str, int] | None:
+        """
+        Fetch the device Spotify is playing on and its volume in %.
+
+        None when nothing plays, or the device's volume can't be set, like on some cast devices.
+        """
+        playback = self._call(self._spotify.current_playback)
+        if not playback or not playback.get("is_playing"):
+            return None
+        device = playback.get("device") or {}
+        if not device.get("id") or device.get("volume_percent") is None or device.get("supports_volume") is False:
+            return None
+        return device["id"], device["volume_percent"]
+
+    def set_volume(self, device_id: str, volume_percent: int) -> None:
+        self._call(self._spotify.volume, volume_percent, device_id=device_id)
+
     def _find_active_device(self) -> dict[str, Any]:
         devices = self._call(self._spotify.devices)["devices"]
         device = next((device for device in devices if device["is_active"]), None)
