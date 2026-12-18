@@ -210,7 +210,7 @@ def test_an_uploaded_sound_is_listed(client_without_lights: TestClient):
 
     assert upload.status_code == 204
     assert client_without_lights.get("/api/sounds").json() == [
-        {"name": "victory", "loop_from": None, "loop_to": None, "play_on": ["victory"]}
+        {"name": "victory", "loop_from": 6.02, "loop_to": 9.70, "play_on": ["victory"]}
     ]
 
 

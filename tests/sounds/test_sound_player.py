@@ -140,12 +140,12 @@ def test_the_next_phase_lets_a_short_sound_play_out(sound_player: SoundPlayer):
 
 
 def test_a_loop_start_of_none_plays_the_sound_once(sound_player: SoundPlayer):
-    sound_player.save_sound("victory.mp3", b"")
-    sound_player.set_loop_start("victory", 6.25)
+    sound_player.save_sound("chest.mp3", b"")
+    sound_player.set_loop_start("chest", 1.5)
 
-    sound_player.set_loop_start("victory", None)
+    sound_player.set_loop_start("chest", None)
 
-    assert sound_player.list_sounds() == [Sound(name="victory", play_on=[SoundTrigger.VICTORY])]
+    assert sound_player.list_sounds() == [Sound(name="chest")]
 
 
 FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "x_haven" / "combat_server.txt"
@@ -177,11 +177,12 @@ def test_air_that_was_strong_at_the_start_plays_no_sound(sound_player: SoundPlay
     assert FakePopen.started == []
 
 
-def test_the_loop_starts_of_before_sounds_json_are_kept(sound_player: SoundPlayer):
+def test_the_victory_sound_loops_its_fanfare_music_by_default(sound_player: SoundPlayer):
     sound_player.save_sound("victory.mp3", b"")
-    (sound_player.sounds_path / "loops.json").write_text('{"victory": 6.26}')
 
-    assert sound_player.list_sounds() == [Sound(name="victory", loop_from=6.26, play_on=[SoundTrigger.VICTORY])]
+    assert sound_player.list_sounds() == [
+        Sound(name="victory", loop_from=6.02, loop_to=9.70, play_on=[SoundTrigger.VICTORY])
+    ]
 
 
 def test_victory_plays_the_sound_set_to_play_on_it(sound_player: SoundPlayer):
