@@ -97,11 +97,38 @@ systemctl --user restart pipewire-pulse
 ss -ltn | grep 4713   # should show 127.0.0.1:4713
 ```
 
-Only the Pi itself can reach that port. `wpctl status` shows where the sound goes: the default sink (`*`) must be
-the TV's HDMI port. The TV sits on the port next to the USB-C power when the sink is `vc4hdmi1`.
+Only the Pi itself can reach that port.
 
-`spotify-speaker` shows up in the Spotify app as the speaker **Woonkamer**, for any app. Pick it there once, and Gloomraven plays
-each phase's playlist on it. The music goes softer while a sound plays.
+PipeWire turns an HDMI port off when the TV was off as it started, and then plays on the headphone jack. So give it
+a fixed sink on the TV's port, HDMI 1 (furthest from the USB-C power), which also works when the TV was off:
+
+```bash
+mkdir -p ~/.config/pipewire/pipewire.conf.d
+cat > ~/.config/pipewire/pipewire.conf.d/gloomraven-tv.conf <<'CONF'
+context.objects = [
+    { factory = adapter
+        args = {
+            factory.name = api.alsa.pcm.sink
+            node.name = "tv-hdmi"
+            node.description = "TV (HDMI)"
+            media.class = "Audio/Sink"
+            api.alsa.path = "default:CARD=vc4hdmi1"
+            audio.rate = 48000
+            audio.channels = 2
+            audio.position = [ FL FR ]
+            priority.session = 2000
+            priority.driver = 2000
+        }
+    }
+]
+CONF
+systemctl --user restart pipewire pipewire-pulse wireplumber
+wpctl status   # "TV (HDMI)" should have the * of the default sink; else: wpctl set-default <its number>
+```
+
+The Spotify speaker **Woonkamer** is a stack of its own, for any app: in Dockge, **+ Compose**, name it
+`woonkamer-speaker`, paste `deploy/woonkamer-speaker/compose.yaml` and **Deploy**. Pick Woonkamer in the Spotify app
+once, and Gloomraven plays each phase's playlist on it. The music goes softer while a sound plays.
 
 ## Updating
 
