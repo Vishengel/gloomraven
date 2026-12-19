@@ -41,6 +41,7 @@ logger = logging.getLogger(__name__)
 
 STATIC_PATH = Path(__file__).parent / "static"
 MAX_SOUND_FILE_BYTES = 20_000_000  # Plenty for a fanfare, too little to fill the Pi's SD card by mistake
+LOCAL_HOSTS = ("127.0.0.1", "::1")  # The Pi itself, as seen from Gloomraven on the host network
 
 
 class SceneStatus(BaseModel):
@@ -147,6 +148,10 @@ class GamePhaseRequest(BaseModel):
 
 class LoopRequest(BaseModel):
     loop_from: float | None = Field(ge=0)  # Seconds into the sound, or None to play it once
+
+
+class PlayerToken(BaseModel):
+    access_token: str
 
 
 class TagsRequest(BaseModel):
@@ -456,6 +461,23 @@ def create_app(
     def get_playlists(refresh: bool = False) -> list[SpotifyPlaylist]:
         try:
             return _get_music_player(music_player).spotify_client.fetch_my_playlists(refresh=refresh)
+        except SpotifyNotAuthorizedError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except SpotifyError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.get("/api/music/player-token")
+    def get_player_token(request: Request) -> PlayerToken:
+        """
+        Give the TV page a Spotify token, so the Pi itself plays the music as the speaker Woonkamer.
+
+        Only to the Pi itself, where the TV page runs: the token can play and read the account, so it doesn't go to
+        every device on the wifi.
+        """
+        if request.client is None or request.client.host not in LOCAL_HOSTS:
+            raise HTTPException(status_code=403, detail="Only the TV page on the Pi itself gets a Spotify token")
+        try:
+            return PlayerToken(access_token=_get_music_player(music_player).spotify_client.fetch_player_token())
         except SpotifyNotAuthorizedError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except SpotifyError as exc:
