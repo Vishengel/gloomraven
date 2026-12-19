@@ -114,10 +114,14 @@
 
     /* The evening as a route along the bottom edge, the current phase a bronze diamond */
     #phases {
-      position: absolute; left: 150px; right: 150px; bottom: 104px;
-      display: flex; justify-content: space-between; margin: 0; padding: 0; list-style: none;
+      position: absolute; left: 60px; right: 60px; bottom: 104px;
+      display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; margin: 0; padding: 0; list-style: none;
     }
-    #phases::before { content: ""; position: absolute; left: 40px; right: 40px; top: 15px; border-top: 2px dashed var(--edge); }
+    /* Each phase its own equal share of the route, so the waypoints are evenly spaced whatever their names */
+    #phases::before {
+      content: ""; position: absolute; left: calc(50% / var(--phases, 7)); right: calc(50% / var(--phases, 7)); top: 15px;
+      border-top: 2px dashed var(--edge);
+    }
     #phases li { position: relative; display: grid; justify-items: center; gap: 8px; min-width: 80px; font-size: 26px; color: #6e6256; }
     #phases li::before {
       content: ""; width: 16px; height: 16px; margin-top: 7px; border-radius: 50%; border: 2px solid var(--bronze-dim); background: var(--bg);
@@ -245,17 +249,22 @@
     #town .head { position: absolute; top: 140px; left: 120px; right: 120px; text-align: center; }
     #town .from { font-size: 40px; font-style: italic; color: var(--muted); }
     #town h1 { margin: 0 0 22px; font: 500 var(--size, 128px)/1.05 var(--serif); white-space: nowrap; }
-    .ledger { position: absolute; top: 420px; left: 160px; right: 160px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 0 110px; }
-    .stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 14px 0; border-bottom: 1px solid rgb(255 255 255 / 0.05); }
+    /* Both columns are ruled alike, so the rows on the left and on the right line up as in one ledger */
+    .ledger {
+      position: absolute; top: 420px; left: 160px; right: 160px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 110px;
+      align-items: start; font-variant-numeric: lining-nums tabular-nums;  /* Figures in even columns, and a 0 no o */
+    }
+    .stat, .member { display: grid; align-items: center; height: 110px; border-bottom: 1px solid rgb(255 255 255 / 0.05); }
+    .stat { grid-template-columns: 1fr auto auto; column-gap: 24px; }
     .stat .k { font-size: 36px; color: var(--muted); }
-    .stat .v { font: 500 64px/1 var(--serif); }
-    .stat .v small { font-size: 30px; color: var(--muted); }
-    /* Prosperity as the track on the town map: a box per checkmark to the next level, filled up to now */
-    .track { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .stat .v { font-size: 64px; font-weight: 500; line-height: 1; text-align: right; }
+    /* Prosperity as the track on the town map: a box per checkmark to the next level, filled up to now, beside the level */
+    .track { display: flex; gap: 6px; }
     .track i { width: 26px; height: 26px; border: 2px solid var(--bronze-dim); border-radius: 3px; }
     .track i.on { background: var(--bronze); border-color: var(--bronze); }
-    .member { display: grid; grid-template-columns: 1fr auto auto; gap: 0 40px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid rgb(255 255 255 / 0.05); }
-    .member .who { min-width: 0; font-size: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* The xp and the gold in columns of their own width, so the figures of all heroes stand under each other */
+    .member { grid-template-columns: minmax(0, 1fr) 120px 160px; column-gap: 24px; }
+    .member .who { min-width: 0; font-size: 44px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .member .who .class { font-size: 30px; color: var(--muted); }
     .member .who .level { display: block; font-size: 24px; color: var(--muted); }
     .member > span { font-size: 34px; color: var(--muted); text-align: right; }
@@ -390,15 +399,15 @@
 
   <section id="town">
     <div class="head">
-      <div class="from">The company of</div>
+      <div class="from">The fellowship of</div>
       <h1 id="party-name"></h1>
       <div class="divider" aria-hidden="true"><svg><use href="#ornament"/></svg></div>
     </div>
     <div class="ledger">
       <div>
-        <div class="stat"><span class="k">Prosperity</span><span class="v" id="prosperity"></span><div class="track" id="prosperity-track"></div></div>
-        <div class="stat"><span class="k">Reputation</span><span class="v" id="reputation"></span></div>
-        <div class="stat"><span class="k">Donated to the sanctuary</span><span class="v" id="donations"></span></div>
+        <div class="stat"><span class="k">Prosperity</span><div class="track" id="prosperity-track"></div><span class="v" id="prosperity"></span></div>
+        <div class="stat"><span class="k">Reputation</span><span></span><span class="v" id="reputation"></span></div>
+        <div class="stat"><span class="k">Gold donated to the sanctuary</span><span></span><span class="v" id="donations"></span></div>
       </div>
       <div id="members"></div>
       <div class="remind" id="remind" hidden></div>
@@ -684,7 +693,7 @@
     byId("prosperity-track").replaceChildren(...Array.from({ length: boxes }, (_, index) =>
       element("i", { className: index < party.prosperity_ticks - first ? "on" : "" })));
     byId("reputation").textContent = party.reputation > 0 ? `+${party.reputation}` : String(party.reputation);
-    byId("donations").replaceChildren(`${party.donations_gold} `, element("small", { textContent: "gold" }));
+    byId("donations").textContent = party.donations_gold;
     byId("members").replaceChildren(...party.characters.filter((character) => !character.retired && !character.absent)
       .map((character) => element("div", { className: "member" }, [
         element("div", { className: "who" }, [
@@ -706,6 +715,7 @@
 
   function renderPhases(currentPhase, since) {
     const currentIndex = phases.findIndex(({ phase }) => phase === currentPhase);
+    byId("phases").style.setProperty("--phases", phases.length);
     byId("phases").replaceChildren(...phases.map(({ title }, index) => {
       const item = element("li", { className: index < currentIndex ? "done" : "" }, [title]);
       if (index === currentIndex) {
