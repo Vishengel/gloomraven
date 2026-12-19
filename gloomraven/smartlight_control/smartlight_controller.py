@@ -36,6 +36,7 @@ SHOW_FRAME_INTERVAL = 0.1  # Seconds between two looks at a running light show; 
 ANIMATION_INTERVAL = 0.5  # Seconds between two steps of the living elements; the bulbs can't keep up with much less
 # The phases in which the lights show the game's elements. In the others they keep their own state
 ELEMENT_PHASES = frozenset({GamePhase.SCENARIO_COMBAT})
+OFF_COLOR = LightColor(0, 0, 0, brightness=0)
 
 
 # A demo and a preview are each replaced as a whole, so the light thread never sees new elements with an old end time
@@ -88,6 +89,8 @@ class SmartlightController:
         self._preview: _Preview | None = None
         # A light show that plays over everything else, see play_show
         self._show: _RunningShow | None = None
+        # Switched off from the web UI: the lights are turned off once and then left alone, see switch_off
+        self._switched_off = False
         # Held while starting or ending a demo or preview, so one that runs out never ends one that just started
         self._demo_lock = Lock()
 
@@ -118,6 +121,10 @@ class SmartlightController:
     def is_running(self) -> bool:
         """Whether the thread that changes the lights runs. It stops on an error nobody expected."""
         return self._thread.is_alive()
+
+    @property
+    def switched_off(self) -> bool:
+        return self._switched_off
 
     @property
     def follows_game_elements(self) -> bool:
@@ -207,6 +214,18 @@ class SmartlightController:
         logger.info("Playing light show %s", show)
         self._wake_event.set()
 
+    def switch_off(self) -> None:
+        """Turn the lights off and leave them alone, so they can be used as usual, e.g. after the game."""
+        self._switched_off = True
+        logger.info("Lights switched off")
+        self._wake_event.set()
+
+    def switch_on(self) -> None:
+        """Let the lights follow the game again."""
+        self._switched_off = False
+        logger.info("Lights follow the game again")
+        self._wake_event.set()
+
     def apply_settings(self, settings: Settings) -> None:
         self.settings = settings
         self._wake_event.set()  # Show the new colours or mode right away
@@ -294,6 +313,15 @@ class SmartlightController:
             set_update_id(self.game_elements_update_id if self.demo_elements is None else None)
             self.stop_demo(only_when_over=True)
             self.stop_preview(only_when_over=True)
+
+            if self._switched_off:
+                # Sent once: a light turned on in the brand's own app afterwards stays on
+                self._show_colors(dict.fromkeys(self.light_ids, OFF_COLOR))
+                self._show = None
+                shown_elements = {}
+                self._wake_event.wait()
+                self._wake_event.clear()
+                continue
 
             if self._play_show_frame():
                 continue
@@ -409,5 +437,7 @@ class SmartlightController:
         self._wake_event.set()  # Wake the update thread so it stops right away
         if self._thread.is_alive():
             self._thread.join()
+        if self._switched_off:
+            return  # Restoring would turn the lights on that were switched off
         with self._lights_lock:
             self.smartlight_client.restore_states()

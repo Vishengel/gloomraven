@@ -7,6 +7,7 @@ from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.game_phase import GamePhase
 from gloomraven.settings import LightScene, LightScenes, Settings
 from gloomraven.smartlight_control import smartlight_controller
+from gloomraven.smartlight_control.light_effects import LightEffect
 from gloomraven.smartlight_control.light_shows import SHOW_STEPS, LightShow
 from gloomraven.smartlight_control.scenes import SceneSource
 from gloomraven.smartlight_control.smartlight_controller import SmartlightController
@@ -127,3 +128,30 @@ def _wait_for(condition: Callable[[], bool], seconds: float = 2) -> None:
     deadline = time.monotonic() + seconds
     while not condition() and time.monotonic() < deadline:
         time.sleep(0.01)
+
+
+def test_switched_off_lights_are_turned_off_once_and_left_alone(
+    controller: SmartlightController, smartlight_client: FakeSmartlightClient
+):
+    shimmer = LightScene(color="#ff8800", brightness=40, effect=LightEffect.SHIMMER)
+    controller.apply_settings(Settings(light_scenes=LightScenes(phase_scenes={GamePhase.TOWN: shimmer})))
+    controller.on_game_phase_set(GamePhase.TOWN)
+    off = smartlight_controller.OFF_COLOR
+
+    with controller:
+        controller.switch_off()
+        _wait_for(lambda: set(smartlight_client.colors.values()) == {off})
+        assert set(smartlight_client.colors.values()) == {off}
+
+        smartlight_client.colors = {}  # E.g. the lights were turned on in the brand's own app
+        time.sleep(smartlight_controller.ANIMATION_INTERVAL * 2)
+        assert smartlight_client.colors == {}
+
+        controller.switch_on()
+        _wait_for(lambda: bool(smartlight_client.colors) and off not in smartlight_client.colors.values())
+        assert smartlight_client.colors and off not in smartlight_client.colors.values()
+        controller.switch_off()
+        _wait_for(lambda: set(smartlight_client.colors.values()) == {off})
+        n_restores = smartlight_client.n_restores
+
+    assert smartlight_client.n_restores == n_restores  # Stopping leaves the lights off

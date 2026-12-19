@@ -131,6 +131,22 @@ def test_tv_screen_is_picked_on_the_phone(client_without_lights: TestClient):
     assert client_without_lights.get("/api/status").json()["tv_screen"] == "dark"
 
 
+def test_the_lights_are_switched_off_and_on_from_the_phone(client: TestClient):
+    before = client.get("/api/status").json()
+
+    off = client.put("/api/lights/switch", json={"switch": "off"}).json()
+    game = client.put("/api/lights/switch", json={"switch": "game"}).json()
+
+    assert before["lights_switch"] == "game"
+    assert off["lights_switch"] == "off"
+    assert game["lights_switch"] == "game"
+
+
+def test_there_is_no_lights_switch_without_lights(client_without_lights: TestClient):
+    assert client_without_lights.get("/api/status").json()["lights_switch"] is None
+    assert client_without_lights.put("/api/lights/switch", json={"switch": "off"}).status_code == 409
+
+
 def test_status_shows_the_turn_order(tmp_path: Path):
     x_haven_client = XHavenClient("127.0.0.1", 4567)
     manager = GloomravenManager(x_haven_client, None)
