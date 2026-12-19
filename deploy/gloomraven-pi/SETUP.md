@@ -1,12 +1,14 @@
 # Gloomhaven Secretariat and Gloomraven on the Raspberry Pi
 
-One stack runs both on the same Pi:
+One stack runs them on the same Pi:
 
 - `ghs-server`: the [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) server, as the Docker
   image `gloomhavensecretariat/ghs-server`. Built for `linux/amd64` and `linux/arm64`, it serves the Secretariat app
   and its games on port 4569.
 - `gloomraven`: built by GitHub Actions on every push to master (`ghcr.io/vishengel/gloomraven:latest`), so the Pi
-  only needs this folder's `compose.yaml` and a `.env`, no clone of the repo. It starts after the Secretariat server.
+  only needs this folder's `compose.yaml` and a `.env`, no clone of the repo. It starts after the two servers.
+- `x-haven-server`: the X-Haven Assistant project's official headless server, as the Docker image
+  `ghcr.io/tarmslitaren/x-haven-server`, on TCP port 4567. For a session played in X-Haven instead of Secretariat.
 
 The stack is managed with [Dockge](https://github.com/louislam/dockge) (`http://<pi ip>:5001`, also as an Android
 app), which keeps each stack in `/opt/stacks/<name>/`.
@@ -126,16 +128,17 @@ longer works: Spotify refuses it the songs' keys since the end of 2025.)
 - Gloomraven: to go back to an earlier build, replace `latest` in `compose.yaml` with that commit's full hash.
   When `compose.yaml` itself changed in the repo, paste it into Dockge again.
 
-## Moving from X-Haven
+## Playing in X-Haven instead
 
-Until December 2026 the stack also ran an X-Haven server, which Gloomraven followed. Paste this `compose.yaml` into the
-`gloomraven` stack, make sure the `.env` has `GHS_CODE`, and **Update**. Then remove the old `x-haven-server`
-container, which compose no longer knows: `sudo docker rm -f x-haven-server` on the Pi. Nothing needs moving: the X-Haven
-server keeps no data.
+Gloomraven follows both apps: the one the table changed last leads the lights and the TV. The campaign reminders in
+town only come from Secretariat.
 
-Gloomraven can still follow X-Haven: add `"--gl_ip", "<server ip>"` to `command`, with an X-Haven server
-(`ghcr.io/tarmslitaren/x-haven-server`, port 4567, the same version as the players' app). With both, the app that sent
-the newest change leads.
+- In the X-Haven app: Settings → connect as client, host `192.168.1.50`, port `4567`. Nobody needs to "host"; the
+  first device to connect pushes its game state, the others then sync.
+- All players' apps must speak the same protocol as the server. When the app updates, bump the `x-haven-server` tag
+  in `compose.yaml` to the same version and **Update**.
+- The X-Haven server keeps the game state in memory only. Restarting it forgets it, but the apps keep their own copy
+  and the next action re-syncs.
 
 ## Things to know
 
