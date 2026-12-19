@@ -107,6 +107,8 @@ class GhsParty(BaseSchema):
     achievements_list: list[str] = Field(default_factory=list)  # Party achievements
     global_achievements_list: list[str] = Field(default_factory=list)
     retirements: list[GhsCharacter] = Field(default_factory=list)
+    scenarios: list[GhsScenario] = Field(default_factory=list)  # Completed
+    manual_scenarios: list[GhsScenario] = Field(default_factory=list)  # Put on the map by hand
     weeks: int = 0
 
 

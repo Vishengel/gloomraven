@@ -8,6 +8,7 @@ from pydantic_settings import CliImplicitFlag, SettingsConfigDict
 
 from gloomraven.campaign.campaign_tracker import CampaignTracker
 from gloomraven.campaign.reminders import ReminderBook
+from gloomraven.campaign.scenario_book import ScenarioBookLoader
 from gloomraven.config import BaseConfig
 from gloomraven.gloomhaven_app_clients.game_app_client import GameAppClient
 from gloomraven.gloomhaven_app_clients.ghs_client.ghs_client import GhsClient
@@ -106,7 +107,9 @@ if __name__ == "__main__":
     gloomraven_manager.add_game_phase_listener(sound_player)
     gloomraven_manager.add_element_listener(sound_player)
     campaign_tracker = CampaignTracker()
-    reminder_book = ReminderBook()
+    # The scenario data comes from Secretariat's web app, served by the same server
+    scenario_books = ScenarioBookLoader(ghs_client.server_ip, ghs_client.server_port) if ghs_client else None
+    reminder_book = ReminderBook(get_scenario_book=scenario_books.get if scenario_books else None)
     if ghs_client:
         ghs_client.add_game_listener(campaign_tracker.on_game)
         ghs_client.add_game_listener(reminder_book.on_game)
