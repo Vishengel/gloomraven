@@ -70,6 +70,10 @@ class SpotifyClient:
         "playlist-read-collaborative",
         "playlist-modify-private",  # To write tags to the description
         "playlist-modify-public",
+        # For the TV page, which plays the music on the Pi itself with Spotify's Web Playback SDK
+        "streaming",
+        "user-read-email",
+        "user-read-private",
     ]
     GET_ITEM_LIMIT: ClassVar[int] = 50  # The most the Spotify API returns per request
     # A big library takes a request per 50 playlists, so they're kept this long
@@ -102,6 +106,10 @@ class SpotifyClient:
             raise SpotifyError(f"Could not log in to Spotify: {exc!r}") from exc
         user = self._call(self._spotify.current_user)
         return user.get("display_name") or user["id"]
+
+    def fetch_player_token(self) -> str:
+        """Fetch an access token for the Web Playback SDK in the TV page, renewed when it ran out."""
+        return self._call(self._auth_manager.get_access_token, as_dict=False)
 
     def fetch_my_playlists(self, refresh: bool = False) -> list[SpotifyPlaylist]:
         """

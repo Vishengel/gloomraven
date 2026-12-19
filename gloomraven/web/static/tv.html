@@ -875,6 +875,29 @@
     setInterval(loadCampaign, 5000);
   }
 
+  // The Pi itself as Spotify speaker "Woonkamer", with Spotify's player for web pages, which needs the browser's
+  // DRM (Widevine, in the Pi's Chromium). Pick Woonkamer in the Spotify app once, and Gloomraven plays each phase's
+  // playlist on it. Only the Pi gets a token, so the page elsewhere just shows the game
+  window.onSpotifyWebPlaybackSDKReady = () => {
+    const player = new Spotify.Player({
+      name: "Woonkamer",
+      volume: 1,  // The music's volume is the one in the Spotify app
+      getOAuthToken: async (giveToken) => {
+        const response = await fetch("/api/music/player-token");
+        if (response.ok) {
+          giveToken((await response.json()).access_token);
+        } else {
+          console.warn("No Spotify speaker:", (await response.json()).detail);
+        }
+      },
+    });
+    for (const event of ["initialization_error", "authentication_error", "account_error", "playback_error"]) {
+      player.addListener(event, ({ message }) => console.warn(`Spotify speaker, ${event}: ${message}`));
+    }
+    player.addListener("ready", () => console.info("Spotify speaker Woonkamer is ready"));
+    player.connect();
+  };
+
   window.addEventListener("resize", fitStage);
   fitStage();
   renderElements({});
@@ -882,5 +905,6 @@
   setInterval(loadElementColors, 60_000);
   start();
 </script>
+<script src="https://sdk.scdn.co/spotify-player.js" async></script>
 </body>
 </html>
