@@ -204,6 +204,13 @@ def test_status_shows_whether_the_lights_run(client: TestClient):
     assert client.get("/api/status").json()["lights_running"] is False  # Never started in this test
 
 
+@pytest.mark.parametrize("path", ["/", "/tv"])
+def test_pages_are_checked_for_an_update_on_each_load(client_without_lights: TestClient, path: str):
+    actual = client_without_lights.get(path)
+
+    assert actual.headers["cache-control"] == "no-cache"
+
+
 def test_the_fonts_are_served(client: TestClient):
     actual = client.get("/static/fonts/eb-garamond.woff2")
 
