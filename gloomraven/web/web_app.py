@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from threading import Thread
@@ -40,6 +40,8 @@ logger = logging.getLogger(__name__)
 STATIC_PATH = Path(__file__).parent / "static"
 MAX_SOUND_FILE_BYTES = 20_000_000  # Plenty for a fanfare, too little to fill the Pi's SD card by mistake
 LOCAL_HOSTS = ("127.0.0.1", "::1")  # The Pi itself, as seen from Gloomraven on the host network
+# Changes with every start, e.g. after an update, so a page that stays open, like the TV's, knows to load itself again
+STARTED_AT = datetime.now(UTC)
 
 
 class SceneStatus(BaseModel):
@@ -104,6 +106,7 @@ class Status(BaseModel):
     music_running: bool | None
     lights_switch: LightsSwitch | None  # None without lights
     tv_screen: TvScreen
+    started_at: datetime  # When Gloomraven started, see STARTED_AT
 
 
 class LogLevel(StrEnum):
@@ -199,6 +202,7 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None, tv
         music_running=music_player.is_running if music_player else None,
         lights_switch=(LightsSwitch.OFF if controller.switched_off else LightsSwitch.GAME) if controller else None,
         tv_screen=tv_screen,
+        started_at=STARTED_AT,
     )
 
 

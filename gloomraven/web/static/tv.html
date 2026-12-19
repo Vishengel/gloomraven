@@ -853,10 +853,19 @@
     byId("warning").textContent = problem ?? "";
   }
 
+  // The kiosk keeps this page open for days: after an update of Gloomraven it loads the new one
+  let startedAt = null;
+
   async function refresh() {
     try {
       const response = await fetch("/api/status");
-      render(await response.json());
+      const status = await response.json();
+      if (startedAt !== null && status.started_at !== startedAt) {
+        location.reload();
+        return;
+      }
+      startedAt = status.started_at;
+      render(status);
     } catch {
       byId("warning").hidden = false;
       byId("warning").textContent = "Gloomraven is not reachable";
