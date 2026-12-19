@@ -355,6 +355,11 @@ def create_app(
         """Serve the screen for the TV, which shows the game to the table while the phones keep the controls."""
         return FileResponse(STATIC_PATH / "tv.html")
 
+    @app.get("/speaker")
+    def get_speaker() -> FileResponse:
+        """Serve the Pi's Spotify speaker Woonkamer, which a hidden browser on the Pi keeps open."""
+        return FileResponse(STATIC_PATH / "speaker.html")
+
     app.mount("/static", StaticFiles(directory=STATIC_PATH), name="static")  # E.g. the fonts
 
     @app.get("/api/status")
@@ -469,13 +474,13 @@ def create_app(
     @app.get("/api/music/player-token")
     def get_player_token(request: Request) -> PlayerToken:
         """
-        Give the TV page a Spotify token, so the Pi itself plays the music as the speaker Woonkamer.
+        Give the speaker page a Spotify token, so the Pi itself plays the music as the speaker Woonkamer.
 
-        Only to the Pi itself, where the TV page runs: the token can play and read the account, so it doesn't go to
+        Only to the Pi itself, where the speaker page runs: the token can play and read the account, so it doesn't go to
         every device on the wifi.
         """
         if request.client is None or request.client.host not in LOCAL_HOSTS:
-            raise HTTPException(status_code=403, detail="Only the TV page on the Pi itself gets a Spotify token")
+            raise HTTPException(status_code=403, detail="Only the speaker page on the Pi itself gets a Spotify token")
         try:
             return PlayerToken(access_token=_get_music_player(music_player).spotify_client.fetch_player_token())
         except SpotifyNotAuthorizedError as exc:

@@ -57,7 +57,7 @@ def test_status_without_lights(client_without_lights: TestClient):
     assert actual["connected_to_x_haven"] is False
 
 
-@pytest.mark.parametrize("path", ["/", "/tv"])
+@pytest.mark.parametrize("path", ["/", "/tv", "/speaker"])
 def test_pages_are_served(client_without_lights: TestClient, path: str):
     actual = client_without_lights.get(path)
 
@@ -313,7 +313,7 @@ class _FakeMusicPlayer:
     spotify_client = _FakePlayerTokenClient()
 
 
-def test_the_tv_page_on_the_pi_gets_a_spotify_token(tmp_path: Path):
+def test_the_speaker_page_on_the_pi_gets_a_spotify_token(tmp_path: Path):
     music_player: MusicPlayer = _FakeMusicPlayer()  # type: ignore[assignment]
     pi = _create_test_client(tmp_path, None, music_player=music_player, client_host="127.0.0.1")
 
