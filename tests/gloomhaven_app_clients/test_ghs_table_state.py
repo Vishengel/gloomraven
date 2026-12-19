@@ -109,10 +109,12 @@ def test_the_living_standees_are_read_by_number():
     assert bandits.standees[0].conditions == ["strengthen"]
 
 
-def test_without_a_scenario_the_table_is_empty():
+def test_without_a_scenario_the_elements_and_figures_are_still_read():
     actual = table_state_from_ghs_game(GhsGame.model_validate({**COMBAT_GAME, "scenario": None}))
 
-    assert (actual.scenario, actual.round, actual.turn_order, actual.elements) == (None, None, [], {})
+    assert (actual.scenario, actual.campaign, actual.round) == (None, None, None)
+    assert actual.active_elements == {Element.FIRE: ElementLevel.FULL, Element.ICE: ElementLevel.HALF}
+    assert len(actual.turn_order) == 4
 
 
 def test_picking_cards_is_read_from_the_draw_state():

@@ -31,13 +31,12 @@ LOWER_CASE_NAME_WORDS = frozenset({"of", "the"})  # E.g. "Captain of the Guard"
 
 
 def table_state_from_ghs_game(game: GhsGame) -> TableState:
+    # Without a scenario the table can still have elements and figures, e.g. while trying Secretariat out
     scenario = game.scenario
-    if scenario is None:
-        return TableState(scenario=None, campaign=None, round=None, choosing_initiative=False)
     return TableState(
-        scenario=get_scenario_name(scenario),
-        campaign=GHS_EDITION_CAMPAIGNS.get(scenario.edition),
-        round=game.round,
+        scenario=get_scenario_name(scenario) if scenario else None,
+        campaign=GHS_EDITION_CAMPAIGNS.get(scenario.edition) if scenario else None,
+        round=game.round if scenario else None,
         choosing_initiative=game.state == "draw",
         elements=get_element_levels(game.element_board),
         turn_order=_get_turn_order(game),
