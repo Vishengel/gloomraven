@@ -40,6 +40,8 @@ logger = logging.getLogger(__name__)
 STATIC_PATH = Path(__file__).parent / "static"
 MAX_SOUND_FILE_BYTES = 20_000_000  # Plenty for a fanfare, too little to fill the Pi's SD card by mistake
 LOCAL_HOSTS = ("127.0.0.1", "::1")  # The Pi itself, as seen from Gloomraven on the host network
+# A browser may otherwise keep a page for hours after an update, judging by its age; it now asks each time
+PAGE_HEADERS: dict[str, str] = {"Cache-Control": "no-cache"}
 # Changes with every start, e.g. after an update, so a page that stays open, like the TV's, knows to load itself again
 STARTED_AT = datetime.now(UTC)
 
@@ -264,12 +266,12 @@ def create_app(
 
     @app.get("/")
     def get_index() -> FileResponse:
-        return FileResponse(STATIC_PATH / "index.html")
+        return FileResponse(STATIC_PATH / "index.html", headers=PAGE_HEADERS)
 
     @app.get("/tv")
     def get_tv() -> FileResponse:
         """Serve the screen for the TV, which shows the game to the table while the phones keep the controls."""
-        return FileResponse(STATIC_PATH / "tv.html")
+        return FileResponse(STATIC_PATH / "tv.html", headers=PAGE_HEADERS)
 
     app.mount("/static", StaticFiles(directory=STATIC_PATH), name="static")  # E.g. the fonts
 
