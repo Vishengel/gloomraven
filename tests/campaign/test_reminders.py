@@ -46,9 +46,10 @@ def test_changes_give_reminders(tmp_path: Path, game: GhsGame):
     assert _texts(book) == [
         "Prosperity 3: read the Town Records and see what is new in the shop. New characters can start at level 3.",
         "Reputation 7: shop prices are now -2 gold per item.",
-        "New global achievement: An Example Feat. Check what it unlocks.",
+        "New achievement: An Example Feat (global). In the scenario book, check the requirements of the scenarios "
+        "on your map: one may open or close.",
         "Grimbold has the experience for level 3.",
-        "Grimbold has 3 more battle goal checkmarks: pick a perk.",
+        "Grimbold has 3 more battle goal checkmarks: pick 1 perk.",
     ]
 
 
@@ -87,7 +88,10 @@ def test_reminders_survive_a_restart_and_are_not_repeated(tmp_path: Path, game: 
     restarted = ReminderBook(path)
     restarted.on_game(game)
 
-    assert _texts(restarted) == ["New party achievement: A Party Example. Check what it unlocks."]
+    assert _texts(restarted) == [
+        "New achievement: A Party Example (party). In the scenario book, check the requirements of the scenarios "
+        "on your map: one may open or close."
+    ]
 
 
 def test_ticked_off_reminder_is_gone(tmp_path: Path, game: GhsGame):
@@ -99,3 +103,51 @@ def test_ticked_off_reminder_is_gone(tmp_path: Path, game: GhsGame):
     book.mark_done(book.get_open()[0].id)
 
     assert _texts(book) == []
+
+
+def test_achievements_share_one_reminder(tmp_path: Path, game: GhsGame):
+    book = ReminderBook(tmp_path / "reminders.json")
+    book.on_game(game)
+    game.party.achievements_list = [*game.party.achievements_list, "a-party-id"]
+    game.party.global_achievements_list = [*game.party.global_achievements_list, "a-global-id"]
+
+    book.on_game(game)
+
+    assert _texts(book) == [
+        "New achievements: A party id (party), A global id (global). In the scenario book, check the requirements "
+        "of the scenarios on your map: one may open or close."
+    ]
+
+
+def test_perks_entered_one_by_one_share_one_reminder(tmp_path: Path, game: GhsGame):
+    book = ReminderBook(tmp_path / "reminders.json")
+    book.on_game(game)
+    for battle_goals in range(5, 11):  # From 4 to 10 checkmarks, one at a time: 2 perks
+        _progress(game).battle_goals = battle_goals
+        book.on_game(game)
+
+    assert _texts(book) == ["Grimbold has 6 more battle goal checkmarks: pick 2 perks."]
+
+
+def test_prosperity_reminder_shows_the_newest_level(tmp_path: Path, game: GhsGame):
+    book = ReminderBook(tmp_path / "reminders.json")
+    book.on_game(game)
+    for prosperity in (8, 14):  # Levels 3 and 4, with the donations
+        game.party.prosperity = prosperity
+        book.on_game(game)
+
+    assert len(_texts(book)) == 1
+    assert _texts(book)[0].startswith("Prosperity 4:")
+
+
+def test_a_ticked_off_reminder_is_not_updated(tmp_path: Path, game: GhsGame):
+    book = ReminderBook(tmp_path / "reminders.json")
+    book.on_game(game)
+    _progress(game).battle_goals = 6
+    book.on_game(game)
+    book.mark_done(book.get_open()[0].id)
+    _progress(game).battle_goals = 9
+
+    book.on_game(game)
+
+    assert _texts(book) == ["Grimbold has 3 more battle goal checkmarks: pick 1 perk."]
