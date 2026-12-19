@@ -344,7 +344,7 @@ class SmartlightController:
                 self._next_turn_at = now + self.settings.element_cycle_interval
 
             colors, animate = self._build_colors(element_colors, self.scene, now)
-            self._show_colors(colors)
+            self._show_colors(colors, is_animation_frame=animate)
 
             timeout = self._next_turn_at - time.monotonic()
             if animate:
@@ -366,7 +366,7 @@ class SmartlightController:
             if self._show is running_show:  # Not a show that was started just now
                 self._show = None
             return False
-        self._show_colors(colors)
+        self._show_colors(colors, is_animation_frame=True)
         self._wake_event.wait(timeout=SHOW_FRAME_INTERVAL)
         self._wake_event.clear()
         return True
@@ -414,8 +414,13 @@ class SmartlightController:
             tint_strength=self.settings.tint_strength / 100,
         )
 
-    def _show_colors(self, colors: dict[int, LightColor]) -> None:
-        """Send the colours, or give the lights their own state back when there are none. Skips what's shown."""
+    def _show_colors(self, colors: dict[int, LightColor], is_animation_frame: bool = False) -> None:
+        """
+        Send the colours, or give the lights their own state back when there are none. Skips what's shown.
+
+        :param is_animation_frame: A step of living elements or a light show, sent every fraction of a second, so not
+            logged: the change that started it already was.
+        """
         with self._lights_lock:
             if not colors:
                 if self._shown_colors is not None:
@@ -426,7 +431,8 @@ class SmartlightController:
             changed = {light_id: color for light_id, color in colors.items() if shown_colors.get(light_id) != color}
             if not changed:
                 return
-            logger.debug("Changing the color of %s lights: %s", len(changed), changed)
+            if not is_animation_frame:
+                logger.debug("Changing the color of %s lights: %s", len(changed), changed)
             self.smartlight_client.set_light_colors(changed)
             self._shown_colors = colors
 
