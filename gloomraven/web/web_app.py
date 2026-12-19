@@ -13,10 +13,7 @@ from pydantic import BaseModel, Field
 
 from gloomraven.campaign.campaign_tracker import CampaignStatus, CampaignTracker
 from gloomraven.campaign.reminders import ReminderBook, UnknownReminderError
-from gloomraven.data_model.characters import CharacterOrMonster, MonsterCharacter
 from gloomraven.data_model.element_state import Element, ElementLevel
-from gloomraven.data_model.enums import Condition, MonsterType, RoundState, TurnState
-from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GAME_PHASE_TITLES, GamePhase
 from gloomraven.gloomhaven_app_clients.ghs_client.ghs_client import GhsClient
 from gloomraven.gloomraven_manager import GloomravenManager
@@ -35,6 +32,7 @@ from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import SupportedBrands
 from gloomraven.smartlight_control.smartlight_controller import SmartlightController
 from gloomraven.sounds.sound_player import Sound, SoundError, SoundOptions, SoundPlayer, UnknownSoundError
+from gloomraven.table_state import TurnEntry
 from gloomraven.web.config import CONFIG
 
 logger = logging.getLogger(__name__)
@@ -74,39 +72,18 @@ class LightsSwitchRequest(BaseModel):
     switch: LightsSwitch
 
 
-class StandeeStatus(BaseModel):
-    """One monster standee on the board."""
+class GameAppStatus(BaseModel):
+    """An app the players can follow the game in, like X-Haven or Secretariat."""
 
-    number: int
-    health: int
-    max_health: int
-    is_elite: bool
-    conditions: list[str]
-
-
-class TurnEntry(BaseModel):
-    """A character or a monster type in X-Haven's initiative list, as the TV shows it."""
-
-    name: str  # For a character the name the players gave it in X-Haven, else its class
-    character_class: str | None  # Characters only
-    is_character: bool
-    turn_state: str  # NOT_DONE, CURRENT or DONE
-    is_ally: bool
-    conditions: list[str]  # E.g. ["poison", "strengthen"]. For a monster, see its standees
-    # Characters only: X-Haven sends no initiative for monsters, and their health is per standee
-    initiative: int | None
-    health: int | None
-    max_health: int | None
-    level: int | None
-    xp: int | None
-    summons: int
-    standees: list[StandeeStatus]  # Monsters only, by number
+    name: str
+    address: str
+    connected: bool
+    error: str | None  # Why the app, or its newest game, couldn't be read
 
 
 class Status(BaseModel):
-    x_haven_address: str
-    connected_to_x_haven: bool
-    game_state_error: str | None  # Why X-Haven's newest game state couldn't be read, see GloomravenManager
+    game_apps: list[GameAppStatus]  # The apps Gloomraven was started for
+    connected: bool  # To at least one game app
     scenario: str | None
     round: int | None
     game_phase: GamePhase | None
@@ -187,24 +164,26 @@ class NamesRequest(BaseModel):
 
 
 def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None, tv_screen: TvScreen) -> Status:
-    game_state = manager.last_game_state
+    table_state = manager.table_state
     controller = manager.smartlight_controller
     return Status(
-        x_haven_address=f"{manager.gloomhaven_client.server_ip}:{manager.gloomhaven_client.server_port}",
-        connected_to_x_haven=manager.connected_to_x_haven,
-        game_state_error=manager.game_state_error,
-        scenario=game_state.scenario if game_state else None,
-        round=game_state.round if game_state else None,
+        game_apps=[
+            GameAppStatus(
+                name=game_app.name, address=game_app.address, connected=game_app.connected, error=game_app.error
+            )
+            for game_app in manager.game_apps
+        ],
+        connected=manager.connected,
+        scenario=table_state.scenario if table_state else None,
+        round=table_state.round if table_state else None,
         game_phase=manager.game_phase,
         game_phase_since=manager.game_phase_since,
         victory_at=manager.victory_at,
         active_elements={
-            element.name: level.name
-            for element, level in (game_state.element_state.items() if game_state else [])
-            if level != ElementLevel.INERT
+            element.name: level.name for element, level in (table_state.active_elements if table_state else {}).items()
         },
-        choosing_initiative=game_state.round_state == RoundState.CHOOSE_INITIATIVE if game_state else False,
-        turn_order=_get_turn_order(game_state),
+        choosing_initiative=table_state.choosing_initiative if table_state else False,
+        turn_order=table_state.turn_order if table_state else [],
         n_controlled_lights=len(controller.light_ids) if controller else 0,
         lights_follow_elements=controller.follows_game_elements if controller else False,
         light_scene=_get_scene_status(controller),
@@ -220,73 +199,6 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None, tv
         music_running=music_player.is_running if music_player else None,
         lights_switch=(LightsSwitch.OFF if controller.switched_off else LightsSwitch.GAME) if controller else None,
         tv_screen=tv_screen,
-    )
-
-
-def _get_turn_order(game_state: GameState | None) -> list[TurnEntry]:
-    if game_state is None:
-        return []
-    # A monster type without standees isn't on the board (yet), so it has no turn
-    return [
-        _get_turn_entry(item)
-        for item in game_state.current_list
-        if not isinstance(item, MonsterCharacter) or item.monster_instances
-    ]
-
-
-def _condition_words(conditions: list[Condition]) -> list[str]:
-    # The stronger kinds are the same condition to the players: wound 2 is a wound, poison 3 a poison. The conditions
-    # that stand for a character (an escort's target) mean nothing on their own, so they are left out
-    return list(
-        dict.fromkeys(
-            condition.name.lower().rstrip("234")
-            for condition in conditions
-            if not condition.name.startswith("CHARACTER")
-        )
-    )
-
-
-def _get_turn_entry(item: CharacterOrMonster) -> TurnEntry:
-    if isinstance(item, MonsterCharacter):
-        return TurnEntry(
-            name=item.type,
-            character_class=None,
-            is_character=False,
-            turn_state=TurnState(item.turn_state).name,
-            is_ally=item.is_ally,
-            conditions=[],
-            initiative=None,
-            health=None,
-            max_health=None,
-            level=None,
-            xp=None,
-            summons=0,
-            standees=[
-                StandeeStatus(
-                    number=instance.standee_nr,
-                    health=instance.health,
-                    max_health=instance.max_health,
-                    is_elite=instance.type == MonsterType.ELITE,
-                    conditions=_condition_words(instance.conditions),
-                )
-                for instance in sorted(item.monster_instances, key=lambda instance: instance.standee_nr)
-            ],
-        )
-    state = item.character_state
-    return TurnEntry(
-        name=state.display or item.character_class,
-        character_class=item.character_class,
-        is_character=True,
-        turn_state=TurnState(item.turn_state).name,
-        is_ally=True,
-        conditions=_condition_words(state.conditions),
-        initiative=state.initiative,
-        health=state.health,
-        max_health=state.max_health,
-        level=state.level,
-        xp=state.xp,
-        summons=len(state.summon_list),
-        standees=[],
     )
 
 

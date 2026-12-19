@@ -12,7 +12,6 @@ from typing import Protocol
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from gloomraven.data_model.element_state import Element, ElementLevel
-from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
 from gloomraven.sounds.config import CONFIG
 from gloomraven.sounds.loop_renderer import LoopRenderError, forget_loop, render_loop
@@ -74,7 +73,7 @@ class SoundPlayer:
     """
     Play your own sound files on the Pi's audio output, e.g. a fanfare when the scenario is won.
 
-    A ScenarioWonListener, a GameStateListener for the air sound, and a GamePhaseListener that stops a looping sound.
+    A ScenarioWonListener, an ElementListener for the air sound, and a GamePhaseListener that stops a looping sound.
     SoX's play command does the playing, in a process of its own, so playing returns at once. A new sound cuts off
     the one still playing. A ducker, if given, turns the music down while a sound plays.
     """
@@ -92,7 +91,7 @@ class SoundPlayer:
         self.sound_device = sound_device
         self._process: subprocess.Popen | None = None
         self._is_looping = False
-        self._air_level: ElementLevel | None = None  # In the previous game state, to see air being infused
+        self._air_level: ElementLevel | None = None  # In the previous elements, to see air being infused
         self._lock = Lock()  # The web UI can play two sounds at the same moment
 
     def list_sounds(self) -> list[Sound]:
@@ -195,9 +194,9 @@ class SoundPlayer:
     def on_scenario_won(self) -> None:
         self._play_on(SoundTrigger.VICTORY)
 
-    def on_game_state(self, game_state: GameState) -> None:
+    def on_elements(self, elements: dict[Element, ElementLevel]) -> None:
         """Play the air sound when air becomes strong, but not for air that was strong when Gloomraven started."""
-        air_level = game_state.element_state.get(Element.AIR, ElementLevel.INERT)
+        air_level = elements.get(Element.AIR, ElementLevel.INERT)
         was_infused = self._air_level is not None and self._air_level != ElementLevel.FULL
         self._air_level = air_level
         if was_infused and air_level == ElementLevel.FULL:

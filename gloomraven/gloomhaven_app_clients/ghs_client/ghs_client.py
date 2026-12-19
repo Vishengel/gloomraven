@@ -9,6 +9,8 @@ from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidURI
 from websockets.sync.client import ClientConnection, connect
 
 from gloomraven.data_model.ghs_game import GhsGame
+from gloomraven.gloomhaven_app_clients.game_app_client import TableListener
+from gloomraven.gloomhaven_app_clients.ghs_client.table_state import table_state_from_ghs_game
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +22,8 @@ class GhsClient:
     """
     Follows a game on a Gloomhaven Secretariat server, read only: it asks for the game and never sends one.
 
+    A GameAppClient for the scenario on the table. Its game listeners get the whole game, e.g. for the campaign.
+
     The server's protocol is not documented; this follows MessageHandler.java of ghs-server.
     """
 
@@ -29,6 +33,7 @@ class GhsClient:
     MAX_MESSAGE_BYTES = 16_000_000  # A whole game with a long campaign is far larger than the default 1 MB
 
     def __init__(self, server_ip: str, server_port: int, game_code: str):
+        self.name = "Secretariat"
         self.server_ip = server_ip
         self.server_port = server_port
         self.game_code = game_code
@@ -36,6 +41,7 @@ class GhsClient:
         self.connected = False  # Only once the server sent the game: it closes the connection on a wrong code
         self.error: str | None = None  # Why the server, or its newest game, couldn't be read
         self._game_listeners: list[Callable[[GhsGame], None]] = []
+        self._table_listeners: list[TableListener] = []
 
     @property
     def address(self) -> str:
@@ -43,6 +49,9 @@ class GhsClient:
 
     def add_game_listener(self, listener: Callable[[GhsGame], None]) -> None:
         self._game_listeners.append(listener)
+
+    def add_table_listener(self, listener: TableListener) -> None:
+        self._table_listeners.append(listener)
 
     def start(self) -> None:
         Thread(target=self.run, daemon=True, name="ghs-client").start()
@@ -103,4 +112,7 @@ class GhsClient:
         )
         for listener in self._game_listeners:
             listener(game)
+        table_state = table_state_from_ghs_game(game)
+        for table_listener in self._table_listeners:
+            table_listener(table_state)
         return game

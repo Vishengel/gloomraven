@@ -21,3 +21,7 @@ def test_without_a_campaign_the_name_is_guessed():
 
 def test_an_unknown_number_is_guessed_from_the_name():
     assert find_surroundings("#200 Burning Place", "Gloomhaven") == Surroundings.FIRE
+
+
+def test_a_bare_number_from_secretariat_is_looked_up():
+    assert find_surroundings("#30", "Gloomhaven") == Surroundings.WATER

@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Protocol
 
-from gloomraven.data_model.game_state import GameState
+from gloomraven.data_model.element_state import Element, ElementLevel
 
 
 class GamePhase(StrEnum):
@@ -50,12 +50,13 @@ class ScenarioWonListener(Protocol):
         """
 
 
-class GameStateListener(Protocol):
-    """Something that reacts to each game state from X-Haven besides the lights, like a sound when air is infused."""
+class ElementListener(Protocol):
+    """Something that reacts to the elements besides the lights, like a sound when air is infused."""
 
-    def on_game_state(self, game_state: GameState) -> None:
+    def on_elements(self, elements: dict[Element, ElementLevel]) -> None:
         """
-        React to the newest game state. This runs on the thread that reads X-Haven, so return quickly.
+        React to the newest elements, from X-Haven or Secretariat. This runs on the thread that reads them, so return
+        quickly.
 
         The same rules as for GamePhaseListener.on_game_phase_set apply: return quickly and handle your own errors.
         """

@@ -517,7 +517,7 @@
       <div id="story-buttons">
         <button id="next-phase" hidden></button>
       </div>
-      <!-- X-Haven doesn't know whether a scenario is won, so the table says so when combat ends -->
+      <!-- The game apps don't say whether a scenario is won, so the table says so when combat ends -->
       <dialog id="combat-end" aria-labelledby="combat-end-title">
         <form method="dialog">
           <h2 id="combat-end-title">How did the battle end?</h2>
@@ -794,16 +794,20 @@
   // Status
 
   function render(status) {
-    byId("connection").className = `status-line ${status.connected_to_x_haven ? "ok" : "bad"}`;
+    const connectedApps = status.game_apps.filter((app) => app.connected).map((app) => app.name);
+    byId("connection").className = `status-line ${status.connected ? "ok" : "bad"}`;
     // The address only helps while it can't be reached
-    byId("connection").lastChild.textContent = status.connected_to_x_haven
-      ? "Connected to X-Haven"
-      : `Not connected to X-Haven at ${status.x_haven_address}`;
-    byId("connection").title = status.x_haven_address;
+    byId("connection").lastChild.textContent = status.connected
+      ? `Connected to ${connectedApps.join(" and ")}`
+      : `Not connected to ${status.game_apps.map((app) => `${app.name} at ${app.address}`).join(" or ")}`;
+    byId("connection").title = status.game_apps.map((app) => `${app.name}: ${app.address}`).join("\n");
 
-    byId("game-state-error").hidden = status.game_state_error === null;
-    byId("game-state-error").textContent = status.game_state_error === null ? "" :
-      "X-Haven sent a game state Gloomraven can't read, so the lights don't follow it. See the logs for the details";
+    // A connection that is missing shows above; this is an app that sent a game Gloomraven can't read
+    const unreadable = status.game_apps.find((app) => app.connected && app.error !== null);
+    byId("game-state-error").hidden = !unreadable;
+    byId("game-state-error").textContent = unreadable
+      ? `${unreadable.name} sent a game Gloomraven can't read, so the lights don't follow it. See the logs for the details`
+      : "";
     const stopped = [status.lights_running === false && "the lights", status.music_running === false && "the music"]
       .filter(Boolean);
     byId("stopped-warning").hidden = !stopped.length;
@@ -846,7 +850,7 @@
     renderLightsSwitch(status.lights_switch);
   }
 
-  // X-Haven names a scenario like "#34 Scorched Summit": the number goes above the name
+  // A scenario is named like "#34 Scorched Summit", also from Secretariat: the number goes above the name
   function renderScenario({ scenario, round }) {
     const [, number, name] = scenario?.match(/^#(\S+)\s+(.+)$/) ?? [null, null, scenario];
     byId("scenario-number").hidden = number === null;
@@ -1483,12 +1487,14 @@
   /** The scenario on the table and its scene, with a button to give it its own. */
   function renderScenarioNow() {
     const button = byId("add-scenario-scene");
-    const hasOwn = Boolean(currentScenario) && currentScenario in settings.values.light_scenes.scenario_scenes;
+    // Also when its scene was saved under the other app's name for it, matched by number
+    const hasOwn = Boolean(currentScenario) && (currentScenario in settings.values.light_scenes.scenario_scenes
+      || lastStatus?.light_scene?.source === "scenario");
     button.hidden = !currentScenario || hasOwn;
     button.textContent = `Give ${currentScenario} its own scene`;
     const shown = lastStatus?.light_scene;
     byId("scenario-now").textContent = !currentScenario
-      ? "No scenario on the table yet. Start one in X-Haven to give it its own scene."
+      ? "No scenario on the table yet. Start one in X-Haven or Secretariat to give it its own scene."
       : hasOwn
         ? `On the table: ${currentScenario}.`
         : shown?.source === "surroundings"
@@ -1941,7 +1947,7 @@
       case "shows": return [values.light_shows ? "On, at the combat start and the victory" : "Off"];
       case "colours": return dots(Object.keys(ELEMENT_RUNES).map((name) => values.element_colors[name.toLowerCase()].color));
       case "elements": return [values.light_mode.replace(/^./, (first) => first.toUpperCase())];
-      case "demo": return [lastStatus?.demo_elements ? `Running, ${formatSeconds(lastStatus.demo_seconds_left)} left` : "Try the elements without X-Haven"];
+      case "demo": return [lastStatus?.demo_elements ? `Running, ${formatSeconds(lastStatus.demo_seconds_left)} left` : "Try the elements without a game"];
       default: return [];
     }
   }
