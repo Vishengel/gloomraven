@@ -851,11 +851,11 @@
   }
 
   // A scenario is named like "#34 Scorched Summit", also from Secretariat: the number goes above the name
-  function renderScenario({ scenario, round }) {
+  function renderScenario({ scenario, round, connected }) {
     const [, number, name] = scenario?.match(/^#(\S+)\s+(.+)$/) ?? [null, null, scenario];
     byId("scenario-number").hidden = number === null;
     byId("scenario-number").textContent = number === null ? "" : `Scenario ${number}`;
-    byId("scenario").textContent = name ?? "No game state received yet";
+    byId("scenario").textContent = name ?? (connected ? "No scenario on the table yet" : "No game received yet");
     byId("scenario").classList.toggle("muted", name === null);
     byId("round").hidden = round === null;
     byId("round").replaceChildren("Round ", element("b", { textContent: round ?? "" }));
