@@ -62,6 +62,17 @@ class TvScreenRequest(BaseModel):
     screen: TvScreen
 
 
+class LightsSwitch(StrEnum):
+    """Whether the lights follow the game, picked on the phone."""
+
+    OFF = "off"  # Turned off once and then left alone, so they can be used as usual, e.g. after the game
+    GAME = "game"
+
+
+class LightsSwitchRequest(BaseModel):
+    switch: LightsSwitch
+
+
 class StandeeStatus(BaseModel):
     """One monster standee on the board."""
 
@@ -113,6 +124,7 @@ class Status(BaseModel):
     # Whether the threads that change the lights and play the music still run. None without lights or Spotify
     lights_running: bool | None
     music_running: bool | None
+    lights_switch: LightsSwitch | None  # None without lights
     tv_screen: TvScreen
 
 
@@ -201,6 +213,7 @@ def _get_status(manager: GloomravenManager, music_player: MusicPlayer | None, tv
         music_status=music_player.status if music_player else None,
         lights_running=controller.is_running if controller else None,
         music_running=music_player.is_running if music_player else None,
+        lights_switch=(LightsSwitch.OFF if controller.switched_off else LightsSwitch.GAME) if controller else None,
         tv_screen=tv_screen,
     )
 
@@ -476,6 +489,15 @@ def create_app(
     def save_names(request: NamesRequest) -> Lights:
         light_selection_store.save_names(get_brand(), request.names)
         return get_lights()
+
+    @app.put("/api/lights/switch")
+    def set_lights_switch(request: LightsSwitchRequest) -> Status:
+        controller = _get_controller(manager)
+        if request.switch == LightsSwitch.OFF:
+            controller.switch_off()
+        else:
+            controller.switch_on()
+        return _get_status(manager, music_player, tv_screen)
 
     @app.post("/api/lights/pulse", status_code=204)
     def pulse_lights(request: PulseRequest) -> None:
