@@ -104,11 +104,18 @@ and pick it with `wpctl set-default <its number>`. PipeWire remembers that. When
 HDMI ports are off and the sound goes to the headphone jack: turn the TV on and run
 `systemctl --user restart wireplumber`.
 
-The Pi's Spotify speaker **Woonkamer** is the TV page itself, with Spotify's Web Playback SDK: it shows up in the
-Spotify app while the TV page is open on the Pi. Pick it there once, and Gloomraven plays each phase's playlist on it.
-The music goes softer while a sound plays. It needs the login's `streaming` permission: after an update that added
-it, log in again with `docker exec -it gloomraven python -m gloomraven.music.authorize`. (A librespot speaker no
-longer works: Spotify refuses it the songs' keys since the end of 2025.)
+The Pi's Spotify speaker **Woonkamer** is Gloomraven's page `/speaker`, with Spotify's Web Playback SDK, which a
+hidden Chromium on the Pi keeps open, apart from the TV screen. It is there whenever the Pi runs, for any app on the
+account: the Spotify app, Gloomraven's phase playlists, TasteBud. Install it once, as the desktop user on the Pi:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Vishengel/gloomraven/master/deploy/woonkamer-speaker/install.sh | sh
+```
+
+Pick Woonkamer in the Spotify app once, and Gloomraven plays each phase's playlist on it. The music goes softer
+while a sound plays. It needs the login's `streaming` permission: after an update that added it, log in again with
+`docker exec -it gloomraven python -m gloomraven.music.authorize`. Its log: `journalctl --user -u woonkamer-speaker`.
+(A librespot speaker no longer works: Spotify refuses it the songs' keys since the end of 2025.)
 
 ## Updating
 

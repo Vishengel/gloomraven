@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Woonkamer, the Pi's Spotify speaker</title>
+  <link rel="icon" href="/static/raven.svg" type="image/svg+xml">
+  <style>
+    body { margin: 2em; background: #120d0b; color: #e9e1d3; font: 18px/1.4 Georgia, serif; }
+  </style>
+</head>
+<body>
+<!-- The Pi itself as Spotify speaker "Woonkamer", for any app on the account: the Spotify app, Gloomraven, TasteBud.
+     A hidden Chromium on the Pi keeps this page open, apart from the TV screen (deploy/woonkamer-speaker). Spotify's
+     player for web pages needs the browser's DRM (Widevine) -->
+<p id="status">Starting the Spotify speaker…</p>
+<script>
+  const RETRY_MS = 60_000;  // After an error, e.g. while Gloomraven isn't logged in to Spotify yet
+  const status = document.getElementById("status");
+
+  function show(text) {
+    status.textContent = text;
+    console.info(`Spotify speaker: ${text}`);
+  }
+
+  // A fresh page starts over cleanly: a new token and a new connection to Spotify
+  function retryLater(reason) {
+    show(`${reason}. Trying again in a minute`);
+    setTimeout(() => location.reload(), RETRY_MS);
+  }
+
+  window.onSpotifyWebPlaybackSDKReady = () => {
+    const player = new Spotify.Player({
+      name: "Woonkamer",
+      volume: 1,  // The music's volume is the one in the Spotify app
+      getOAuthToken: async (giveToken) => {
+        try {
+          const response = await fetch("/api/music/player-token");
+          const body = await response.json();
+          if (response.ok) {
+            giveToken(body.access_token);
+          } else {
+            retryLater(`No Spotify token: ${body.detail}`);
+          }
+        } catch {
+          retryLater("Gloomraven doesn't answer");
+        }
+      },
+    });
+    for (const event of ["initialization_error", "authentication_error", "account_error"]) {
+      player.addListener(event, ({ message }) => retryLater(`${event}: ${message}`));
+    }
+    player.addListener("playback_error", ({ message }) => show(`playback_error: ${message}`));
+    player.addListener("ready", () => show("Woonkamer is ready"));
+    player.addListener("not_ready", () => retryLater("Woonkamer went offline"));
+    player.connect();
+  };
+  setTimeout(() => window.Spotify || retryLater("Spotify's player didn't load"), RETRY_MS);
+</script>
+<script src="https://sdk.scdn.co/spotify-player.js" async></script>
+</body>
+</html>
