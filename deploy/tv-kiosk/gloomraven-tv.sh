@@ -1,6 +1,7 @@
 #!/bin/sh
-# Opens the TV page full screen while Gloomraven asks for it, and closes it again when the phone picks Off or
-# Gloomraven stops. Runs in the Pi's desktop session; started by ~/.config/autostart/gloomraven-tv.desktop.
+# Keeps the TV page open full screen, and opens it again when the browser stopped. While the phone's TV switch is Off
+# the page is black, but stays open: it is also the Pi's Spotify speaker Woonkamer, for any app.
+# Runs in the Pi's desktop session; started by ~/.config/autostart/gloomraven-tv.desktop.
 GLOOMRAVEN="${GLOOMRAVEN:-http://localhost:4568}"
 PROFILE="$HOME/.cache/gloomraven-tv"  # A browser profile of its own, so it doesn't touch your normal Chromium
 PIDFILE="$PROFILE/browser.pid"  # The browser's process group, so it and its helper processes close together
@@ -38,13 +39,6 @@ if [ -z "$BROWSER" ]; then
 fi
 close_browser  # One left open by an earlier run of this script
 while true; do
-  # The status is JSON; "tv_screen":"off" (or no answer) means no browser
-  screen="$(curl -fsS --noproxy '*' --max-time 3 "$GLOOMRAVEN/api/status" 2>/dev/null \
-    | grep -o '"tv_screen":"[a-z]*"' | cut -d'"' -f4)"
-  if [ -n "$screen" ] && [ "$screen" != "off" ]; then
-    browser_runs || open_browser
-  elif browser_runs; then
-    close_browser
-  fi
+  browser_runs || open_browser
   sleep 3
 done
