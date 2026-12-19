@@ -8,6 +8,7 @@ from gloomraven.campaign.reminders import ReminderBook
 from gloomraven.data_model.ghs_game import GhsGame
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.gloomraven_manager import GloomravenManager
+from gloomraven.music.music_player import MusicPlayer
 from gloomraven.settings import SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import SupportedBrands
@@ -21,6 +22,8 @@ def _create_test_client(
     smartlight_client: FakeSmartlightClient | None,
     manager: GloomravenManager | None = None,
     campaign_tracker: CampaignTracker | None = None,
+    music_player: MusicPlayer | None = None,
+    client_host: str = "testclient",
 ) -> TestClient:
     manager = manager or GloomravenManager(XHavenClient("127.0.0.1", 4567), smartlight_client)
     app = create_app(
@@ -28,13 +31,13 @@ def _create_test_client(
         brand=SupportedBrands.WIZ if smartlight_client else None,
         light_selection_store=LightSelectionStore(tmp_path / "light_selection.json"),
         settings_store=SettingsStore(tmp_path / "settings.json"),
-        music_player=None,
+        music_player=music_player,
         sound_player=SoundPlayer(tmp_path / "sounds"),
         ghs_client=None,
         campaign_tracker=campaign_tracker or CampaignTracker(),
         reminder_book=ReminderBook(tmp_path / "campaign_reminders.json"),
     )
-    return TestClient(app)
+    return TestClient(app, client=(client_host, 50000))
 
 
 @pytest.fixture
@@ -299,3 +302,26 @@ def test_unknown_reminder_is_not_found(client_without_lights: TestClient):
     actual = client_without_lights.post("/api/campaign/reminders/99/done")
 
     assert actual.status_code == 404
+
+
+class _FakePlayerTokenClient:
+    def fetch_player_token(self) -> str:
+        return "player-token"
+
+
+class _FakeMusicPlayer:
+    spotify_client = _FakePlayerTokenClient()
+
+
+def test_the_tv_page_on_the_pi_gets_a_spotify_token(tmp_path: Path):
+    music_player: MusicPlayer = _FakeMusicPlayer()  # type: ignore[assignment]
+    pi = _create_test_client(tmp_path, None, music_player=music_player, client_host="127.0.0.1")
+
+    assert pi.get("/api/music/player-token").json() == {"access_token": "player-token"}
+
+
+def test_other_devices_get_no_spotify_token(tmp_path: Path):
+    music_player: MusicPlayer = _FakeMusicPlayer()  # type: ignore[assignment]
+    phone = _create_test_client(tmp_path, None, music_player=music_player, client_host="192.168.178.20")
+
+    assert phone.get("/api/music/player-token").status_code == 403
