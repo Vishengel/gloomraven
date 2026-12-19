@@ -33,10 +33,10 @@ GLOOMHAVEN_CAMPAIGNS = frozenset({"Gloomhaven"})
 
 def find_surroundings(scenario: str, campaign: str | None) -> Surroundings | None:
     """
-    Where a scenario takes place: from the table above when it is a Gloomhaven one, like "#1 ...", else guessed from
-    its name. None when unclear.
+    Where a scenario takes place: from the table above when it is a Gloomhaven one, like "#1 ..." or Secretariat's
+    "#1", else guessed from its name. None when unclear.
     """
-    if campaign in GLOOMHAVEN_CAMPAIGNS and (match := re.match(r"#(\d+) ", scenario)):
+    if campaign in GLOOMHAVEN_CAMPAIGNS and (match := re.match(r"#(\d+)\b", scenario)):
         surroundings = GLOOMHAVEN_SURROUNDINGS.get(int(match.group(1)))
         if surroundings is not None:
             return surroundings

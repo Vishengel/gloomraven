@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -8,6 +9,8 @@ from gloomraven.smartlight_control.surroundings import SURROUNDINGS_LIGHTS, Surr
 
 # The phases in which a scenario's own scene is used instead of the phase's
 SCENARIO_PHASES = frozenset({GamePhase.SCENARIO_INTRO, GamePhase.SCENARIO_COMBAT})
+# The number at the start of a scenario's name: X-Haven sends "#3 Barrow Lair", Secretariat only "#3"
+SCENARIO_NUMBER_PATTERN = re.compile(r"#(\d+)\b")
 
 
 class SceneSource(StrEnum):
@@ -31,6 +34,18 @@ def get_surroundings_scene(surroundings: Surroundings) -> LightScene:
     return LightScene(color=light.color, brightness=light.brightness, effect=light.effect)
 
 
+def find_scenario_scene(scenario_scenes: dict[str, LightScene], scenario: str) -> tuple[str, LightScene] | None:
+    """Find the scenario's own scene and the name it was saved under: by its whole name, else by its number."""
+    if scenario in scenario_scenes:
+        return scenario, scenario_scenes[scenario]
+    if not (match := SCENARIO_NUMBER_PATTERN.match(scenario)):
+        return None
+    for name, scene in scenario_scenes.items():
+        if (saved_match := SCENARIO_NUMBER_PATTERN.match(name)) and saved_match.group(1) == match.group(1):
+            return name, scene
+    return None
+
+
 def choose_scene(
     light_scenes: LightScenes, game_phase: GamePhase | None, scenario: str | None, campaign: str | None = None
 ) -> ChosenScene | None:
@@ -43,8 +58,9 @@ def choose_scene(
     if game_phase is None:
         return None
     if game_phase in SCENARIO_PHASES and scenario is not None:
-        if scenario in light_scenes.scenario_scenes:
-            return ChosenScene(light_scenes.scenario_scenes[scenario], SceneSource.SCENARIO, scenario)
+        if found := find_scenario_scene(light_scenes.scenario_scenes, scenario):
+            name, scene = found
+            return ChosenScene(scene, SceneSource.SCENARIO, name)
         if light_scenes.scenario_surroundings and (surroundings := find_surroundings(scenario, campaign)):
             return ChosenScene(
                 scene=get_surroundings_scene(surroundings),

@@ -5,7 +5,9 @@ from fastapi.testclient import TestClient
 
 from gloomraven.campaign.campaign_tracker import CampaignTracker
 from gloomraven.campaign.reminders import ReminderBook
+from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.ghs_game import GhsGame
+from gloomraven.gloomhaven_app_clients.x_haven_client.table_state import table_state_from_game_state
 from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.gloomraven_manager import GloomravenManager
 from gloomraven.music.music_player import MusicPlayer
@@ -13,6 +15,7 @@ from gloomraven.settings import SettingsStore
 from gloomraven.smartlight_control.light_selection_store import LightSelectionStore
 from gloomraven.smartlight_control.smartlight_clients.smartlight_types import SupportedBrands
 from gloomraven.sounds.sound_player import SoundPlayer
+from gloomraven.table_state import TableState
 from gloomraven.web.web_app import create_app
 from tests.conftest import FakeSmartlightClient
 
@@ -25,7 +28,7 @@ def _create_test_client(
     music_player: MusicPlayer | None = None,
     client_host: str = "testclient",
 ) -> TestClient:
-    manager = manager or GloomravenManager(XHavenClient("127.0.0.1", 4567), smartlight_client)
+    manager = manager or GloomravenManager([XHavenClient("127.0.0.1", 4567)], smartlight_client)
     app = create_app(
         manager=manager,
         brand=SupportedBrands.WIZ if smartlight_client else None,
@@ -54,7 +57,8 @@ def test_status_without_lights(client_without_lights: TestClient):
     actual = client_without_lights.get("/api/status").json()
 
     assert actual["n_controlled_lights"] == 0
-    assert actual["connected_to_x_haven"] is False
+    assert actual["connected"] is False
+    assert actual["game_apps"] == [{"name": "X-Haven", "address": "127.0.0.1:4567", "connected": False, "error": None}]
 
 
 @pytest.mark.parametrize("path", ["/", "/tv"])
@@ -116,12 +120,12 @@ def test_picking_the_same_phase_again_keeps_when_it_began(client: TestClient):
 
 
 def test_status_shows_an_unreadable_game_state(tmp_path: Path):
-    manager = GloomravenManager(XHavenClient("127.0.0.1", 4567), None)
-    manager.game_state_error = "1 values don't fit, the first is round: Input should be a valid integer"
+    x_haven_client = XHavenClient("127.0.0.1", 4567)
+    x_haven_client.error = "X-Haven sent a game state Gloomraven can't read: 1 values don't fit"
 
-    actual = _create_test_client(tmp_path, None, manager).get("/api/status").json()
+    actual = _create_test_client(tmp_path, None, GloomravenManager([x_haven_client], None)).get("/api/status").json()
 
-    assert actual["game_state_error"] == manager.game_state_error
+    assert actual["game_apps"][0]["error"] == x_haven_client.error
 
 
 def test_tv_screen_is_picked_on_the_phone(client_without_lights: TestClient):
@@ -150,11 +154,31 @@ def test_there_is_no_lights_switch_without_lights(client_without_lights: TestCli
     assert client_without_lights.put("/api/lights/switch", json={"switch": "off"}).status_code == 409
 
 
+def test_status_shows_the_active_elements(tmp_path: Path):
+    manager = GloomravenManager([], None)
+    manager.update(
+        TableState(
+            scenario="#3 Inox Encampment",
+            campaign="Gloomhaven",
+            round=2,
+            choosing_initiative=True,
+            elements={Element.FIRE: ElementLevel.HALF, Element.ICE: ElementLevel.INERT},
+        )
+    )
+
+    actual = _create_test_client(tmp_path, None, manager).get("/api/status").json()
+
+    assert (actual["scenario"], actual["round"], actual["choosing_initiative"]) == ("#3 Inox Encampment", 2, True)
+    assert actual["active_elements"] == {"FIRE": "HALF"}
+
+
 def test_status_shows_the_turn_order(tmp_path: Path):
     x_haven_client = XHavenClient("127.0.0.1", 4567)
-    manager = GloomravenManager(x_haven_client, None)
+    manager = GloomravenManager([x_haven_client], None)
     fixture = Path(__file__).parents[1] / "fixtures" / "x_haven" / "combat_server.txt"
-    manager.last_game_state = x_haven_client.process_server_message(fixture.read_text(encoding="utf-8"))
+    game_state = x_haven_client.process_server_message(fixture.read_text(encoding="utf-8"))
+    assert game_state is not None
+    manager.update(table_state_from_game_state(game_state))
 
     actual = _create_test_client(tmp_path, None, manager).get("/api/status").json()
 
@@ -187,7 +211,7 @@ def test_the_fonts_are_served(client: TestClient):
 
 
 def test_victory_tells_the_listeners(tmp_path: Path, smartlight_client: FakeSmartlightClient):
-    manager = GloomravenManager(XHavenClient("127.0.0.1", 4567), smartlight_client)
+    manager = GloomravenManager([XHavenClient("127.0.0.1", 4567)], smartlight_client)
     won: list[bool] = []
     manager.add_scenario_won_listener(_ScenarioWonRecorder(won))
     client = _create_test_client(tmp_path, smartlight_client, manager)

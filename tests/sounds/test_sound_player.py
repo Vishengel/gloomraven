@@ -7,9 +7,7 @@ from typing import ClassVar
 import pytest
 
 from gloomraven.data_model.element_state import Element, ElementLevel
-from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
-from gloomraven.gloomhaven_app_clients.x_haven_client.x_haven_client import XHavenClient
 from gloomraven.sounds import sound_player as sound_player_module
 from gloomraven.sounds.sound_player import (
     Sound,
@@ -151,22 +149,13 @@ def test_a_loop_start_of_none_plays_the_sound_once(sound_player: SoundPlayer):
     assert sound_player.list_sounds() == [Sound(name="chest")]
 
 
-FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "x_haven" / "combat_server.txt"
-
-
-def _game_state(air: ElementLevel) -> GameState:
-    game_state = XHavenClient("127.0.0.1", 4567).process_server_message(FIXTURE_PATH.read_text(encoding="utf-8"))
-    assert game_state is not None
-    return game_state.model_copy(update={"element_state": {Element.AIR: air}})
-
-
 def test_infusing_air_plays_its_sound(sound_player: SoundPlayer):
     sound_player.save_sound("fart.mp3", b"")
     sound_player.set_options("fart", SoundOptions(play_on=[SoundTrigger.AIR_INFUSED]))
-    sound_player.on_game_state(_game_state(ElementLevel.INERT))
+    sound_player.on_elements({Element.AIR: ElementLevel.INERT})
 
-    sound_player.on_game_state(_game_state(ElementLevel.FULL))
-    sound_player.on_game_state(_game_state(ElementLevel.FULL))
+    sound_player.on_elements({Element.AIR: ElementLevel.FULL})
+    sound_player.on_elements({Element.AIR: ElementLevel.FULL})
 
     assert FakePopen.started == [["play", "--no-show-progress", str(sound_player.sounds_path / "fart.mp3")]]
 
@@ -175,7 +164,7 @@ def test_air_that_was_strong_at_the_start_plays_no_sound(sound_player: SoundPlay
     sound_player.save_sound("fart.mp3", b"")
     sound_player.set_options("fart", SoundOptions(play_on=[SoundTrigger.AIR_INFUSED]))
 
-    sound_player.on_game_state(_game_state(ElementLevel.FULL))
+    sound_player.on_elements({Element.AIR: ElementLevel.FULL})
 
     assert FakePopen.started == []
 
@@ -196,10 +185,10 @@ def test_air_infused_after_another_sound_still_plays_its_sound(sound_player: Sou
     sound_player.save_sound("fart.mp3", b"")
     sound_player.save_sound("chest.mp3", b"")
     sound_player.set_options("fart", SoundOptions(play_on=[SoundTrigger.AIR_INFUSED]))
-    sound_player.on_game_state(_game_state(ElementLevel.HALF))
+    sound_player.on_elements({Element.AIR: ElementLevel.HALF})
 
     sound_player.play("chest")
-    sound_player.on_game_state(_game_state(ElementLevel.FULL))
+    sound_player.on_elements({Element.AIR: ElementLevel.FULL})
 
     assert FakePopen.started[-1] == ["play", "--no-show-progress", str(sound_player.sounds_path / "fart.mp3")]
 

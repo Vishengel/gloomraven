@@ -34,6 +34,27 @@ def test_a_scenario_scene_wins_during_the_scenario(light_scenes: LightScenes, ga
     assert actual == ChosenScene(OWN_SCENE, SceneSource.SCENARIO, "#2 Barrow Lair")
 
 
+def test_secretariat_finds_the_scene_saved_under_the_x_haven_name(light_scenes: LightScenes):
+    actual = choose_scene(light_scenes, GamePhase.SCENARIO_COMBAT, "#2")
+
+    assert actual == ChosenScene(OWN_SCENE, SceneSource.SCENARIO, "#2 Barrow Lair")
+
+
+def test_x_haven_finds_the_scene_saved_under_the_secretariat_number():
+    light_scenes = LightScenes(scenario_scenes={"#2": OWN_SCENE})
+
+    actual = choose_scene(light_scenes, GamePhase.SCENARIO_COMBAT, "#2 Barrow Lair")
+
+    assert actual == ChosenScene(OWN_SCENE, SceneSource.SCENARIO, "#2")
+
+
+def test_another_number_is_not_matched(light_scenes: LightScenes):
+    actual = choose_scene(light_scenes, GamePhase.SCENARIO_COMBAT, "#21", "Gloomhaven")
+
+    assert actual is not None
+    assert actual.source == SceneSource.SURROUNDINGS
+
+
 def test_without_its_own_scene_a_scenario_gets_its_surroundings(light_scenes: LightScenes):
     actual = choose_scene(light_scenes, GamePhase.SCENARIO_COMBAT, CRYPT_SCENARIO)
 

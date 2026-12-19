@@ -1,12 +1,12 @@
-# X-Haven server and Gloomraven on the Raspberry Pi
+# Gloomhaven Secretariat and Gloomraven on the Raspberry Pi
 
 One stack runs both on the same Pi:
 
-- `x-haven-server`: the X-Haven Assistant project's official headless server (a small Dart program, no GUI), as
-  the Docker image `ghcr.io/tarmslitaren/x-haven-server`. Built for `linux/amd64` and `linux/arm64`, it listens
-  on TCP port 4567.
+- `ghs-server`: the [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) server, as the Docker
+  image `gloomhavensecretariat/ghs-server`. Built for `linux/amd64` and `linux/arm64`, it serves the Secretariat app
+  and its games on port 4569.
 - `gloomraven`: built by GitHub Actions on every push to master (`ghcr.io/vishengel/gloomraven:latest`), so the Pi
-  only needs this folder's `compose.yaml` and a `.env`, no clone of the repo. It starts after the X-Haven server.
+  only needs this folder's `compose.yaml` and a `.env`, no clone of the repo. It starts after the Secretariat server.
 
 The stack is managed with [Dockge](https://github.com/louislam/dockge) (`http://<pi ip>:5001`, also as an Android
 app), which keeps each stack in `/opt/stacks/<name>/`.
@@ -14,7 +14,7 @@ app), which keeps each stack in `/opt/stacks/<name>/`.
 ## 0. Requirements (check these first)
 
 - A 64-bit Pi OS. Run `uname -m` on the Pi: it must print `aarch64`.
-  `armv7l` means a 32-bit OS (or an old Pi 2 / Zero), and the published X-Haven image
+  `armv7l` means a 32-bit OS (or an old Pi 2 / Zero), and the published Secretariat image
   will not run. Pi 3, 4, 5 and Zero 2 W can all run 64-bit Raspberry Pi OS.
 - Docker with the compose plugin:
   ```bash
@@ -42,9 +42,11 @@ In Dockge: **+ Compose**, name it `gloomraven`, paste this folder's `compose.yam
 
 ```
 WIZ_BROADCAST_ADDRESS=192.168.178.255
+GHS_CODE=party-people
 ```
 
 - `WIZ_BROADCAST_ADDRESS`: the Pi's LAN broadcast address, shown as `brd` by `ip -4 addr`.
+- `GHS_CODE`: the game code the players use in Secretariat (see step 4). Gloomraven doesn't start without it.
 - Keep the name `gloomraven`: the data volume is named after the stack, so another name starts with an empty one.
 - Pick the lights in the web UI. `LIGHTS` (see `.env.example`) is only used until a selection is saved there.
 
@@ -53,20 +55,20 @@ Without Dockge, the same by hand:
 ```bash
 sudo mkdir -p /opt/stacks/gloomraven && cd /opt/stacks/gloomraven
 sudo curl -fsSLO https://raw.githubusercontent.com/Vishengel/gloomraven/master/deploy/gloomraven-pi/compose.yaml
-echo "WIZ_BROADCAST_ADDRESS=192.168.178.255" | sudo tee .env
+printf "WIZ_BROADCAST_ADDRESS=192.168.178.255\nGHS_CODE=party-people\n" | sudo tee .env
 ```
 
 ## 3. Start it
 
 **Deploy** in Dockge, or `docker compose pull && docker compose up -d` in `/opt/stacks/gloomraven`. The logs are
-in Dockge too; the X-Haven server's should show "Starting Server" / "Server Online".
+in Dockge too; Gloomraven's should show "Received Secretariat game revision ..." once a game is open.
 
 `restart: unless-stopped` brings both back after a reboot. Between campaigns you can stop the stack in Dockge and
 start it again before the next session.
 
 Quick check from another machine on the wifi:
 ```bash
-nc -vz 192.168.1.50 4567     # or: Test-NetConnection 192.168.1.50 -Port 4567
+nc -vz 192.168.1.50 4569     # or: Test-NetConnection 192.168.1.50 -Port 4569
 ```
 
 The web UI is on `http://<pi ip>:4568`, from any PC or phone on the LAN. It has no login.
@@ -76,9 +78,13 @@ button just before the first start. The bridge login is kept in the `gloomraven-
 
 ## 4. Connect the players
 
-In the X-Haven app: Settings → connect as client, enter `192.168.1.50`
-and port `4567`. Nobody needs to "host" any more; every device is a client.
-The first device to connect pushes its game state; others then sync.
+- On any device, open `http://192.168.1.50:4569` (the Pi's address; plain http, not the https site, which can't reach
+  a server on the LAN). Install it as an app from the browser menu if you like.
+- In Secretariat: menu → **Server**, host `192.168.1.50`, port `4569`, and the game code from `GHS_CODE`. The first
+  code anyone uses becomes the group's game; everyone else enters the same code.
+- For physical play, turn off what you do with cards in Settings (ability cards, character and monster modifier decks).
+- Gloomraven follows that game: the scenario, the round, the elements and the turn order for the lights and the TV,
+  and the campaign for the reminders in town. It only reads, it never changes the game.
 
 ## 5. Sound and Spotify over the TV
 
@@ -115,41 +121,28 @@ longer works: Spotify refuses it the songs' keys since the end of 2025.)
 **Update** in Dockge (pulls the latest images and restarts), or `docker compose pull && docker compose up -d` in
 `/opt/stacks/gloomraven`.
 
-- X-Haven: all players' apps must speak the same protocol as the server. When the app updates, bump the
-  `x-haven-server` tag in `compose.yaml` to the same version (edit the stack in Dockge) and **Update**.
+- Secretariat: the server downloads the matching web app at startup, so the Pi needs internet then. Bump the
+  `ghs-server` tag in `compose.yaml` to update both.
 - Gloomraven: to go back to an earlier build, replace `latest` in `compose.yaml` with that commit's full hash.
   When `compose.yaml` itself changed in the repo, paste it into Dockge again.
 
-## Moving from the separate `x-haven` stack
+## Moving from X-Haven
 
-Before this, X-Haven ran in its own `x-haven` stack. In Dockge, **Delete** that stack first (the new one uses the
-same container name), then edit the `gloomraven` stack, paste this `compose.yaml`, keep the `.env` and **Deploy**.
-No data needs moving: Gloomraven keeps its volume because the stack name stays `gloomraven`, and the X-Haven
+Until December 2026 the stack also ran an X-Haven server, which Gloomraven followed. Paste this `compose.yaml` into the
+`gloomraven` stack, make sure the `.env` has `GHS_CODE`, and **Update**. Then remove the old `x-haven-server`
+container, which compose no longer knows: `sudo docker rm -f x-haven-server` on the Pi. Nothing needs moving: the X-Haven
 server keeps no data.
 
-## Trying Gloomhaven Secretariat
-
-The stack also runs a [Gloomhaven Secretariat](https://github.com/Lurkars/gloomhavensecretariat) server on port
-4569, to try it next to X-Haven. Gloomraven doesn't follow it yet; the lights still follow X-Haven.
-
-- On any device, open `http://192.168.1.50:4569` (the Pi's address; plain http, not the https site, which can't reach
-  a server on the LAN). Install it as an app from the browser menu if you like.
-- In Secretariat: menu → **Server**, host `192.168.1.50`, port `4569`, and a game code. The first code anyone uses
-  becomes the group's game; everyone else enters the same code.
-- For physical play, turn off what you do with cards in Settings (ability cards, character and monster modifier decks).
-- Games are saved in the `gloomraven_ghs-data` volume, so unlike X-Haven they survive restarts.
-- The server downloads the matching web app at startup, so the Pi needs internet then. Bump the image tag in
-  `compose.yaml` to update both.
+Gloomraven can still follow X-Haven: add `"--gl_ip", "<server ip>"` to `command`, with an X-Haven server
+(`ghcr.io/tarmslitaren/x-haven-server`, port 4567, the same version as the players' app). With both, the app that sent
+the newest change leads.
 
 ## Things to know
 
-- The X-Haven server keeps the game state in memory only. Restarting the container
-  forgets it, but the apps keep their own copy and the next action re-syncs.
-- The X-Haven server log shows an IPv6 address as "connect to" IP; ignore it and use
-  the Pi's reserved IPv4 address.
+- Secretariat's games are saved in the `gloomraven_ghs-data` volume, so they survive restarts and updates.
 - Gloomraven uses the host network: WiZ discovery broadcasts on the LAN, which a bridge network can't reach.
-  A host-network container can't look up other services by name, so it reaches the X-Haven server through
-  the port published on the Pi, on `127.0.0.1:4567`.
+  A host-network container can't look up other services by name, so it reaches the Secretariat server through
+  the port published on the Pi, on `127.0.0.1:4569`.
 - What you set in the web UI (light selection, names, settings) is saved in the `gloomraven_gloomraven-data`
   volume, as `light_selection.json` and `settings.json`. It survives updates and reboots; only
   `docker compose down -v` deletes it.

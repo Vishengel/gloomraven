@@ -1,15 +1,6 @@
 services:
-  x-haven-server:
-    # Official headless X-Haven Assistant server (linux/amd64 + linux/arm64).
-    # Pin the version to match the X-Haven app version the players use.
-    image: ghcr.io/tarmslitaren/x-haven-server:1.14.4
-    container_name: x-haven-server
-    ports:
-      - "4567:4567"
-    restart: unless-stopped
-
   ghs-server:
-    # Gloomhaven Secretariat server (linux/amd64 + linux/arm64), on trial next to X-Haven.
+    # Gloomhaven Secretariat server (linux/amd64 + linux/arm64), the app the table plays in.
     # It also serves the Secretariat web app itself: open http://<pi ip>:4569 on any device
     image: gloomhavensecretariat/ghs-server:v1.3.0
     container_name: ghs-server
@@ -28,10 +19,9 @@ services:
     container_name: gloomraven
     # WiZ discovery broadcasts on the LAN, which a bridge network can't reach.
     # A host-network container can't look up other services by name, so it reaches
-    # the X-Haven server through the port published on the Pi, on 127.0.0.1
+    # the Secretariat server through the port published on the Pi, on 127.0.0.1
     network_mode: host  # The web UI is on port 4568
     depends_on:
-      - x-haven-server
       - ghs-server
     environment:
       # Amsterdam time for the log timestamps, as a POSIX rule because the slim image has no time zone files
@@ -45,8 +35,9 @@ services:
       - path: .env
         required: false
     # For Hue: --sl_type hue --sl_ip <bridge ip>
-    # The campaign comes from Secretariat; its game code goes in .env as GHS_CODE
-    command: ["--gl_ip", "127.0.0.1", "--sl_type", "wiz", "--ghs_ip", "127.0.0.1"]
+    # The scenario and the campaign come from Secretariat; its game code goes in .env as GHS_CODE.
+    # To follow an X-Haven server as well, add "--gl_ip", "<its ip>"
+    command: ["--ghs_ip", "127.0.0.1", "--sl_type", "wiz"]
     # The Pi's sound cards, for SOUND_DRIVER alsa
     devices:
       - /dev/snd

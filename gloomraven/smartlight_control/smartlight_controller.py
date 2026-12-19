@@ -8,7 +8,6 @@ from types import TracebackType
 from typing import Self
 
 from gloomraven.data_model.element_state import Element, ElementLevel
-from gloomraven.data_model.game_state import GameState
 from gloomraven.game_phase import GamePhase
 from gloomraven.log_config import get_update_id, set_update_id
 from gloomraven.settings import LightScene, Settings
@@ -180,16 +179,15 @@ class SmartlightController:
             return None
         return max(0, math.ceil(demo.ends_at - time.monotonic()))
 
-    def update(self, game_state: GameState):
-        if (game_state.scenario, game_state.current_campaign) != (self.scenario, self.campaign):
-            logger.debug("Scenario is now %s of %s", game_state.scenario, game_state.current_campaign)
-            self.scenario = game_state.scenario
-            self.campaign = game_state.current_campaign
+    def update(self, scenario: str | None, campaign: str | None, elements: dict[Element, ElementLevel]) -> None:
+        """Follow the game's scenario, as X-Haven names it, and its elements, from X-Haven or Secretariat."""
+        if (scenario, campaign) != (self.scenario, self.campaign):
+            logger.debug("Scenario is now %s of %s", scenario, campaign)
+            self.scenario = scenario
+            self.campaign = campaign
             self._wake_event.set()  # Show its scene right away
         game_elements = {
-            element: element_level
-            for element, element_level in game_state.element_state.items()
-            if element_level != ElementLevel.INERT
+            element: element_level for element, element_level in elements.items() if element_level != ElementLevel.INERT
         }
         if game_elements != self.game_elements:
             logger.debug("Change in elements detected. Currently active elements: %s", game_elements)

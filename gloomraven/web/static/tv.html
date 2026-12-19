@@ -512,7 +512,7 @@
 
   // Scenario
 
-  // X-Haven names a scenario like "#34 Scorched Summit": the number goes above the name
+  // A scenario is named like "#34 Scorched Summit", also from Secretariat: the number goes above the name
   function splitScenario(scenario) {
     const [, number, name] = scenario?.match(/^#(\S+)\s+(.+)$/) ?? [null, null, scenario];
     return { number, name };
@@ -527,10 +527,13 @@
     }
   }
 
-  function renderScenario({ scenario, round, connected_to_x_haven: connected }) {
+  const appNames = (status) => status.game_apps.map((app) => app.name).join(" or ");
+
+  function renderScenario(status) {
+    const { scenario, round, connected } = status;
     const { number, name } = splitScenario(scenario);
     byId("scenario-number").textContent = number === null ? "" : `Scenario ${number}`;
-    const title = name ?? (connected ? "No scenario yet" : "Waiting for X-Haven");
+    const title = name ?? (connected ? "No scenario yet" : `Waiting for ${appNames(status)}`);
     if (byId("scenario").textContent !== title) {
       byId("scenario").textContent = title;
       fitHeading(byId("scenario"), name ? 168 : 110);
@@ -614,7 +617,7 @@
     );
   }
 
-  // Wrap-up: the experience each character earned in the scenario, as X-Haven counted it
+  // Wrap-up: the experience each character earned in the scenario, as the game app counted it
 
   function renderWrapUp(status) {
     const heroes = status.turn_order.filter((entry) => entry.is_character);
@@ -843,7 +846,7 @@
     byId("music").hidden = !status.music_status;
     byId("music").textContent = status.music_status ?? "";
     // Only what the table can't see on the phone right away: the connection and the threads that stopped
-    const problem = !status.connected_to_x_haven ? "Not connected to X-Haven"
+    const problem = !status.connected ? `Not connected to ${appNames(status)}`
       : status.lights_running === false ? "The lights stopped after an error"
       : status.music_running === false ? "The music stopped after an error" : null;
     byId("warning").hidden = problem === null;
