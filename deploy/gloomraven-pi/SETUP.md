@@ -100,9 +100,15 @@ ss -ltn | grep 4713   # should show 127.0.0.1:4713
 Only the Pi itself can reach that port.
 
 The sound goes to PipeWire's default sink, which must be the TV's HDMI port: check for the `*` in `wpctl status`,
-and pick it with `wpctl set-default <its number>`. PipeWire remembers that. When the Pi started with the TV off, its
-HDMI ports are off and the sound goes to the headphone jack: turn the TV on and run
-`systemctl --user restart wireplumber`.
+and pick it with `wpctl set-default <its number>`. PipeWire remembers that. When the Pi started with the TV off, or the
+TV went to standby, PipeWire leaves its HDMI port out and the sound goes to the headphone jack. A watcher fixes that
+by itself within a few seconds of the TV coming on; install it once, as the same user:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Vishengel/gloomraven/master/deploy/tv-sound/install.sh | sh
+```
+
+Its log: `journalctl --user -u tv-sound`. By hand it is `systemctl --user restart wireplumber` with the TV on.
 
 The Pi's Spotify speaker **Woonkamer** is the TV page itself, with Spotify's Web Playback SDK: it shows up in the
 Spotify app while the TV page is open on the Pi. Pick it there once, and Gloomraven plays each phase's playlist on it.
