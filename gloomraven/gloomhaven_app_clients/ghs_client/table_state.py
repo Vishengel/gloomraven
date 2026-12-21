@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.ghs_game import (
     GhsCharacter,
@@ -28,9 +30,22 @@ GHS_ELEMENT_LEVELS: dict[str, ElementLevel] = {
     "partlyConsumed": ElementLevel.INERT,
 }
 LOWER_CASE_NAME_WORDS = frozenset({"of", "the"})  # E.g. "Captain of the Guard"
+# The conditions Secretariat keeps out of sight, ConditionType.hidden in its Condition.ts: helpers for an action, like
+# shield and retaliate, and the ones that go into the attack modifier deck, like bless
+GHS_HIDDEN_CONDITIONS: frozenset[str] = frozenset(
+    {"heal", "shield", "retaliate", "push", "pull", "bless", "curse", "empower", "enfeeble", "invalid"}
+)
 
 
-def table_state_from_ghs_game(game: GhsGame) -> TableState:
+def table_state_from_ghs_game(
+    game: GhsGame,
+    get_monster_initiative: Callable[[GhsMonster], int | None] | None = None,
+) -> TableState:
+    """
+    Read what is on the table from Secretariat's game.
+
+    :param get_monster_initiative: Gives the initiative on a monster's card this round; without it monsters have none.
+    """
     # Without a scenario the table can still have elements and figures, e.g. while trying Secretariat out
     scenario = game.scenario
     return TableState(
@@ -39,7 +54,7 @@ def table_state_from_ghs_game(game: GhsGame) -> TableState:
         round=game.round if scenario else None,
         choosing_initiative=game.state == "draw",
         elements=get_element_levels(game.element_board),
-        turn_order=_get_turn_order(game),
+        turn_order=_get_turn_order(game, get_monster_initiative),
     )
 
 
@@ -60,14 +75,19 @@ def get_element_levels(element_board: list[GhsElement]) -> dict[Element, Element
     }
 
 
-def _get_turn_order(game: GhsGame) -> list[TurnEntry]:
+def _get_turn_order(
+    game: GhsGame,
+    get_monster_initiative: Callable[[GhsMonster], int | None] | None,
+) -> list[TurnEntry]:
     figures: dict[str, GhsCharacter | GhsMonster] = {
         f"{figure.edition}-{figure.name}": figure for figure in [*game.characters, *game.monsters]
     }
     in_order = [figures[figure_id] for figure_id in game.figures if figure_id in figures]
     # ToDo: objectives and escorts, which X-Haven lists as characters, are left out
     return [
-        _get_monster_entry(figure) if isinstance(figure, GhsMonster) else _get_character_entry(figure)
+        _get_monster_entry(figure, _get_initiative_if_revealed(game, figure, get_monster_initiative))
+        if isinstance(figure, GhsMonster)
+        else _get_character_entry(figure)
         for figure in in_order
         if _is_on_the_board(figure)
     ]
@@ -87,7 +107,9 @@ def _get_turn_state(figure: GhsCharacter | GhsMonster) -> TurnState:
 
 
 def _condition_words(conditions: list[GhsEntityCondition]) -> list[str]:
-    return get_condition_words([condition.name for condition in conditions if condition.is_on])
+    return get_condition_words(
+        [condition.name for condition in conditions if condition.is_on and condition.name not in GHS_HIDDEN_CONDITIONS]
+    )
 
 
 def _readable_id(figure_id: str) -> str:
@@ -136,7 +158,18 @@ def _living_standees(monster: GhsMonster) -> list[StandeeStatus]:
     ]
 
 
-def _get_monster_entry(monster: GhsMonster) -> TurnEntry:
+def _get_initiative_if_revealed(
+    game: GhsGame,
+    monster: GhsMonster,
+    get_monster_initiative: Callable[[GhsMonster], int | None] | None,
+) -> int | None:
+    # While the players pick their cards, the monster's card is still the one of the round before
+    if get_monster_initiative is None or game.state != "next":
+        return None
+    return get_monster_initiative(monster)
+
+
+def _get_monster_entry(monster: GhsMonster, initiative: int | None) -> TurnEntry:
     return TurnEntry(
         name=_readable_id(monster.name),
         character_class=None,
@@ -144,7 +177,7 @@ def _get_monster_entry(monster: GhsMonster) -> TurnEntry:
         turn_state=_get_turn_state(monster),
         is_ally=monster.is_ally,
         conditions=[],
-        initiative=None,
+        initiative=initiative,
         health=None,
         max_health=None,
         level=None,

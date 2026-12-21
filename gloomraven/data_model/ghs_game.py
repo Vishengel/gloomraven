@@ -83,6 +83,8 @@ class GhsMonster(BaseSchema):
     off: bool = False
     is_ally: bool = False
     entities: list[GhsMonsterEntity] = Field(default_factory=list)
+    abilities: list[int] = Field(default_factory=list)  # The ability deck in its order, as indexes in the deck's data
+    ability: int = -1  # Index in abilities of the card drawn this round; -1 before a card is drawn
 
 
 class GhsScenario(BaseSchema):

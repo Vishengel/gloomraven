@@ -10,6 +10,7 @@ from websockets.sync.client import ClientConnection, connect
 
 from gloomraven.data_model.ghs_game import GhsGame
 from gloomraven.gloomhaven_app_clients.game_app_client import TableListener
+from gloomraven.gloomhaven_app_clients.ghs_client.monster_decks import MonsterDeckLoader
 from gloomraven.gloomhaven_app_clients.ghs_client.table_state import table_state_from_ghs_game
 
 logger = logging.getLogger(__name__)
@@ -32,11 +33,19 @@ class GhsClient:
     CONNECT_TIMEOUT: float = 5.0  # Seconds
     MAX_MESSAGE_BYTES = 16_000_000  # A whole game with a long campaign is far larger than the default 1 MB
 
-    def __init__(self, server_ip: str, server_port: int, game_code: str):
+    def __init__(
+        self,
+        server_ip: str,
+        server_port: int,
+        game_code: str,
+        monster_decks: MonsterDeckLoader | None = None,
+    ):
         self.name = "Secretariat"
         self.server_ip = server_ip
         self.server_port = server_port
         self.game_code = game_code
+        # The web app on the same server has the ability decks, for the monsters' initiative
+        self.monster_decks = monster_decks or MonsterDeckLoader(server_ip, server_port)
         # Read by the web UI from another thread; replaced as a whole, never changed in place
         self.connected = False  # Only once the server sent the game: it closes the connection on a wrong code
         self.error: str | None = None  # Why the server, or its newest game, couldn't be read
@@ -112,7 +121,7 @@ class GhsClient:
         )
         for listener in self._game_listeners:
             listener(game)
-        table_state = table_state_from_ghs_game(game)
+        table_state = table_state_from_ghs_game(game, self.monster_decks.get_initiative)
         for table_listener in self._table_listeners:
             table_listener(table_state)
         return game

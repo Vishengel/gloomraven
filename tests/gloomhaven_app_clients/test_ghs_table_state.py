@@ -1,7 +1,7 @@
 import pytest
 
 from gloomraven.data_model.element_state import Element, ElementLevel
-from gloomraven.data_model.ghs_game import GhsElement, GhsGame, GhsScenario
+from gloomraven.data_model.ghs_game import GhsElement, GhsEntityCondition, GhsGame, GhsMonster, GhsScenario
 from gloomraven.gloomhaven_app_clients.ghs_client.table_state import (
     get_element_levels,
     get_scenario_name,
@@ -115,6 +115,29 @@ def test_without_a_scenario_the_elements_and_figures_are_still_read():
     assert (actual.scenario, actual.campaign, actual.round) == (None, None, None)
     assert actual.active_elements == {Element.FIRE: ElementLevel.FULL, Element.ICE: ElementLevel.HALF}
     assert len(actual.turn_order) == 4
+
+
+def test_the_conditions_secretariat_hides_are_left_out():
+    game = GhsGame.model_validate(COMBAT_GAME)
+    brute = game.characters[0]
+    brute.entity_conditions += [GhsEntityCondition(name=name) for name in ("shield", "retaliate", "bless", "heal")]
+
+    actual = table_state_from_ghs_game(game).turn_order[0].conditions
+
+    assert actual == ["poison"]
+
+
+def test_a_monster_has_the_initiative_of_its_card_once_the_turns_are_played():
+    def get_monster_initiative(monster: GhsMonster) -> int | None:
+        return 32 if monster.name == "bandit-guard" else None
+
+    playing = table_state_from_ghs_game(GhsGame.model_validate(COMBAT_GAME), get_monster_initiative)
+    picking = table_state_from_ghs_game(
+        GhsGame.model_validate({**COMBAT_GAME, "state": "draw"}), get_monster_initiative
+    )
+
+    assert [entry.initiative for entry in playing.turn_order] == [12, 32, 45, None]
+    assert [entry.initiative for entry in picking.turn_order] == [12, None, 45, None]
 
 
 def test_picking_cards_is_read_from_the_draw_state():
