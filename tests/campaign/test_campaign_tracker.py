@@ -37,6 +37,7 @@ def test_gains_of_a_finished_scenario(game: GhsGame):
     brute = in_scenario.characters[0]
     brute.loot = 4
     brute.treasures = ["7"]
+    brute.experience = 5
     tracker.on_game(in_scenario)
     finished = game.model_copy(deep=True)
     progress = finished.characters[0].progress
@@ -50,8 +51,10 @@ def test_gains_of_a_finished_scenario(game: GhsGame):
 
     assert actual is not None
     assert actual.scenario == "2"
+    assert actual.name == "#2 Barrow Lair"
     gains = actual.characters[0]
     assert (gains.gold_gained, gains.experience_gained, gains.battle_goal_checks_gained) == (8, 11, 1)
+    assert gains.scenario_experience == 5
     assert gains.loot == ["4 coins", "treasure 7"]
     assert actual.characters[1].gold_gained == 0
 
