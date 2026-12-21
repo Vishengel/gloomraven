@@ -11,6 +11,7 @@ from gloomraven.campaign.campaign_rules import (
 )
 from gloomraven.campaign.reminders import Reminder
 from gloomraven.data_model.ghs_game import GhsCharacter, GhsCharacterProgress, GhsGame, GhsScenario
+from gloomraven.gloomhaven_app_clients.ghs_client.table_state import get_scenario_name
 
 logger = logging.getLogger(__name__)
 
@@ -43,13 +44,15 @@ class CampaignParty(BaseModel):
 class ScenarioGains(BaseModel):
     name: str
     gold_gained: int
-    experience_gained: int
+    experience_gained: int  # With the bonus Secretariat adds at the end
+    scenario_experience: int  # Of experience_gained, what the character earned while playing the scenario
     battle_goal_checks_gained: int
     loot: list[str]  # E.g. ["4 coins", "treasure 7"]
 
 
 class LastScenario(BaseModel):
     scenario: str  # The scenario number
+    name: str  # As X-Haven names it, e.g. "#1 Black Barrow"
     finished_at: datetime
     characters: list[ScenarioGains]
 
@@ -130,11 +133,17 @@ class CampaignTracker:
                     name=_display_name(character),
                     gold_gained=end.gold - start.gold,
                     experience_gained=end.experience - start.experience,
+                    scenario_experience=character.experience,
                     battle_goal_checks_gained=end.battle_goals - start.battle_goals,
                     loot=loot,
                 )
             )
-        return LastScenario(scenario=scenario.index, finished_at=datetime.now(UTC), characters=gains)
+        return LastScenario(
+            scenario=scenario.index,
+            name=get_scenario_name(scenario),
+            finished_at=datetime.now(UTC),
+            characters=gains,
+        )
 
     def get_party(self) -> CampaignParty | None:
         game = self.game
