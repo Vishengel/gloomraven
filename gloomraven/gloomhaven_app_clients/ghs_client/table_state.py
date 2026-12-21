@@ -29,6 +29,7 @@ GHS_ELEMENT_LEVELS: dict[str, ElementLevel] = {
     "consumed": ElementLevel.INERT,
     "partlyConsumed": ElementLevel.INERT,
 }
+GHS_CONSUMED_ELEMENT_STATES: frozenset[str] = frozenset({"consumed", "partlyConsumed"})
 LOWER_CASE_NAME_WORDS = frozenset({"of", "the"})  # E.g. "Captain of the Guard"
 # The conditions Secretariat keeps out of sight, ConditionType.hidden in its Condition.ts: helpers for an action, like
 # shield and retaliate, and the ones that go into the attack modifier deck, like bless
@@ -54,6 +55,7 @@ def table_state_from_ghs_game(
         round=game.round if scenario else None,
         choosing_initiative=game.state == "draw",
         elements=get_element_levels(game.element_board),
+        consumed_elements=get_consumed_elements(game.element_board),
         turn_order=_get_turn_order(game, get_monster_initiative),
     )
 
@@ -73,6 +75,14 @@ def get_element_levels(element_board: list[GhsElement]) -> dict[Element, Element
         for element in element_board
         if element.type.upper() in Element.__members__ and element.state in GHS_ELEMENT_LEVELS
     }
+
+
+def get_consumed_elements(element_board: list[GhsElement]) -> frozenset[Element]:
+    return frozenset(
+        Element[element.type.upper()]
+        for element in element_board
+        if element.type.upper() in Element.__members__ and element.state in GHS_CONSUMED_ELEMENT_STATES
+    )
 
 
 def _get_turn_order(

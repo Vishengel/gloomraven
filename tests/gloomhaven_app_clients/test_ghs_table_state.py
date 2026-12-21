@@ -3,6 +3,7 @@ import pytest
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.data_model.ghs_game import GhsElement, GhsEntityCondition, GhsGame, GhsMonster, GhsScenario
 from gloomraven.gloomhaven_app_clients.ghs_client.table_state import (
+    get_consumed_elements,
     get_element_levels,
     get_scenario_name,
     table_state_from_ghs_game,
@@ -175,3 +176,11 @@ def test_an_unknown_element_or_state_is_left_out():
     actual = get_element_levels([GhsElement(type="wild", state="strong"), GhsElement(type="fire", state="smouldering")])
 
     assert actual == {}
+
+
+def test_a_consumed_element_is_read_as_consumed():
+    states = {"fire": "consumed", "ice": "partlyConsumed", "air": "waning", "wild": "consumed"}
+
+    actual = get_consumed_elements([GhsElement(type=element, state=state) for element, state in states.items()])
+
+    assert actual == {Element.FIRE, Element.ICE}

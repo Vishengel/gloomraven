@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from threading import Event, Lock, Thread
 from types import TracebackType
 from typing import Self
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 from gloomraven.data_model.element_state import Element, ElementLevel
 from gloomraven.game_phase import GamePhase
@@ -22,6 +24,7 @@ from gloomraven.smartlight_control.light_modes import (
 )
 from gloomraven.smartlight_control.light_shows import LightShow, get_show_colors
 from gloomraven.smartlight_control.scenes import ChosenScene, SceneSource, choose_scene
+from gloomraven.smartlight_control.smartlight_clients.config import CONFIG as SMARTLIGHT_CONFIG
 from gloomraven.smartlight_control.smartlight_clients.smartlight_client import (
     SmartlightClient,
 )
@@ -36,6 +39,7 @@ ANIMATION_INTERVAL = 0.5  # Seconds between two steps of the living elements; th
 # The phases in which the lights show the game's elements. In the others they keep their own state
 ELEMENT_PHASES = frozenset({GamePhase.SCENARIO_COMBAT})
 OFF_COLOR = LightColor(0, 0, 0, brightness=0)
+WEBHOOK_TIMEOUT = 5.0  # Seconds
 
 
 # A demo and a preview are each replaced as a whole, so the light thread never sees new elements with an old end time
@@ -70,8 +74,13 @@ class SmartlightController:
     exits through an exception or Ctrl+C.
     """
 
-    def __init__(self, smartlight_client: SmartlightClient):
+    def __init__(
+        self,
+        smartlight_client: SmartlightClient,
+        lights_off_webhook_url: str | None = SMARTLIGHT_CONFIG.lights_off_webhook_url,
+    ):
         self.smartlight_client = smartlight_client
+        self.lights_off_webhook_url = lights_off_webhook_url
         self.light_ids = self.smartlight_client.get_all_light_ids()
         self.settings = Settings()
 
@@ -90,6 +99,7 @@ class SmartlightController:
         self._show: _RunningShow | None = None
         # Switched off from the web UI: the lights are turned off once and then left alone, see switch_off
         self._switched_off = False
+        self._lights_off_webhook_called = False  # Once per switch off
         # Held while starting or ending a demo or preview, so one that runs out never ends one that just started
         self._demo_lock = Lock()
 
@@ -179,8 +189,18 @@ class SmartlightController:
             return None
         return max(0, math.ceil(demo.ends_at - time.monotonic()))
 
-    def update(self, scenario: str | None, campaign: str | None, elements: dict[Element, ElementLevel]) -> None:
-        """Follow the game's scenario, as X-Haven names it, and its elements, from X-Haven or Secretariat."""
+    def update(
+        self,
+        scenario: str | None,
+        campaign: str | None,
+        elements: dict[Element, ElementLevel],
+        consumed_elements: frozenset[Element] = frozenset(),
+    ) -> None:
+        """
+        Follow the game's scenario, as X-Haven names it, and its elements, from X-Haven or Secretariat.
+
+        :param consumed_elements: Used this turn. The lights keep showing them as they were until the end of the turn.
+        """
         if (scenario, campaign) != (self.scenario, self.campaign):
             logger.debug("Scenario is now %s of %s", scenario, campaign)
             self.scenario = scenario
@@ -188,6 +208,11 @@ class SmartlightController:
             self._wake_event.set()  # Show its scene right away
         game_elements = {
             element: element_level for element, element_level in elements.items() if element_level != ElementLevel.INERT
+        }
+        game_elements |= {
+            element: self.game_elements[element]
+            for element in consumed_elements
+            if element in self.game_elements and element not in game_elements
         }
         if game_elements != self.game_elements:
             logger.debug("Change in elements detected. Currently active elements: %s", game_elements)
@@ -221,6 +246,7 @@ class SmartlightController:
     def switch_on(self) -> None:
         """Let the lights follow the game again."""
         self._switched_off = False
+        self._lights_off_webhook_called = False
         logger.info("Lights follow the game again")
         self._wake_event.set()
 
@@ -313,8 +339,11 @@ class SmartlightController:
             self.stop_preview(only_when_over=True)
 
             if self._switched_off:
-                # Sent once: a light turned on in the brand's own app afterwards stays on
-                self._show_colors(dict.fromkeys(self.light_ids, OFF_COLOR))
+                if self.lights_off_webhook_url:
+                    self._release_lights_to_webhook_if_not_yet()
+                else:
+                    # Sent once: a light turned on in the brand's own app afterwards stays on
+                    self._show_colors(dict.fromkeys(self.light_ids, OFF_COLOR))
                 self._show = None
                 shown_elements = {}
                 self._wake_event.wait()
@@ -413,6 +442,19 @@ class SmartlightController:
             base_colors=base_colors,
             tint_strength=self.settings.tint_strength / 100,
         )
+
+    def _release_lights_to_webhook_if_not_yet(self) -> None:
+        """Leave the lights in the state they show and let the webhook set them, e.g. to a Home Assistant scene."""
+        if self._lights_off_webhook_called or not self.lights_off_webhook_url:
+            return
+        self._lights_off_webhook_called = True
+        with self._lights_lock:
+            self._shown_colors = None  # The webhook changes them, so all colours are sent again on switching on
+        try:
+            with urlopen(Request(self.lights_off_webhook_url, data=b"", method="POST"), timeout=WEBHOOK_TIMEOUT):
+                logger.info("Lights switched off: called the webhook")
+        except (URLError, OSError) as exc:
+            logger.warning("Lights switched off, but the webhook at %s failed: %r", self.lights_off_webhook_url, exc)
 
     def _show_colors(self, colors: dict[int, LightColor], is_animation_frame: bool = False) -> None:
         """

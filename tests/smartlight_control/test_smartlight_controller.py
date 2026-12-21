@@ -1,5 +1,7 @@
 import time
 from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 
 import pytest
 
@@ -56,6 +58,33 @@ def test_a_preview_ends_a_demo_and_hides_the_elements(controller: SmartlightCont
     assert controller.active_elements == {}
     chosen_scene = controller.chosen_scene
     assert chosen_scene is not None and chosen_scene.source == SceneSource.PREVIEW
+
+
+def test_a_consumed_element_keeps_its_light_until_the_end_of_the_turn(controller: SmartlightController):
+    controller.update(
+        "#1 Black Barrow", "Gloomhaven", {Element.FIRE: ElementLevel.HALF, Element.ICE: ElementLevel.FULL}
+    )
+
+    controller.update(
+        "#1 Black Barrow",
+        "Gloomhaven",
+        {Element.FIRE: ElementLevel.INERT, Element.ICE: ElementLevel.FULL},
+        frozenset({Element.FIRE}),
+    )
+    consumed = controller.game_elements
+    controller.update(
+        "#1 Black Barrow", "Gloomhaven", {Element.FIRE: ElementLevel.INERT, Element.ICE: ElementLevel.FULL}
+    )
+    turn_over = controller.game_elements
+
+    assert consumed == {Element.FIRE: ElementLevel.HALF, Element.ICE: ElementLevel.FULL}
+    assert turn_over == {Element.ICE: ElementLevel.FULL}
+
+
+def test_an_element_consumed_before_it_was_seen_stays_off(controller: SmartlightController):
+    controller.update("#1 Black Barrow", "Gloomhaven", {Element.FIRE: ElementLevel.INERT}, frozenset({Element.FIRE}))
+
+    assert controller.game_elements == {}
 
 
 def test_elements_only_show_in_combat(controller: SmartlightController):
@@ -155,3 +184,32 @@ def test_switched_off_lights_are_turned_off_once_and_left_alone(
         n_restores = smartlight_client.n_restores
 
     assert smartlight_client.n_restores == n_restores  # Stopping leaves the lights off
+
+
+def test_with_a_webhook_switching_off_calls_it_once_and_leaves_the_lights_on(smartlight_client: FakeSmartlightClient):
+    calls: list[str] = []
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            calls.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    controller = SmartlightController(
+        smartlight_client, f"http://127.0.0.1:{server.server_port}/api/webhook/lights_off"
+    )
+    controller.apply_settings(Settings(light_scenes=LightScenes(phase_scenes={GamePhase.TOWN: SCENE})))
+    controller.on_game_phase_set(GamePhase.TOWN)
+
+    with controller:
+        _wait_for(lambda: bool(smartlight_client.colors))
+        controller.switch_off()
+        _wait_for(lambda: bool(calls))
+        controller.update("#1 Black Barrow", "Gloomhaven", {Element.FIRE: ElementLevel.FULL})  # Wakes the lights again
+        time.sleep(smartlight_controller.ANIMATION_INTERVAL * 2)
+    server.shutdown()
+
+    assert calls == ["/api/webhook/lights_off"]
+    assert smartlight_controller.OFF_COLOR not in smartlight_client.colors.values()
