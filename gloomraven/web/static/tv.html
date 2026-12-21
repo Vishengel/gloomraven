@@ -174,6 +174,11 @@
       background: linear-gradient(transparent, var(--edge) 15%, var(--edge) 85%, transparent);
     }
     .page { min-width: 0; padding: 0 64px; overflow: hidden; }
+    /* One list in the order of the turns, heroes and foes alike, running from the left page on to the right one. It is
+       zoomed out when it doesn't fit, see fitBook */
+    #book .page { grid-column: 1 / 3; display: flex; flex-direction: column; }
+    #order { flex: 1; min-height: 0; columns: 2; column-gap: 128px; column-fill: auto; zoom: var(--fit, 1); }
+    #order li { break-inside: avoid; }
     .page h2 { margin: 0 0 18px; display: flex; align-items: center; gap: 16px; font: 600 30px var(--serif); font-variant-caps: small-caps; letter-spacing: 0.06em; color: var(--bronze); }
     .page h2::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, var(--bronze-dim), transparent); }
     .page ol { margin: 0; padding: 0; list-style: none; }
@@ -185,10 +190,10 @@
       box-shadow: 0 0 0 5px var(--bg), 0 0 0 7px var(--bronze-dim);
     }
     #book.choosing li.DONE { opacity: 1; }
-    #book.choosing li::before, #book.choosing .initiative { visibility: hidden; }
+    #book.choosing li::before { visibility: hidden; }
 
     .hero { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: baseline; column-gap: 18px; padding: 10px 0 12px; }
-    .hero .initiative { font-size: 40px; color: var(--bronze-dim); text-align: right; }
+    .page .initiative { font-size: 40px; color: var(--bronze-dim); text-align: right; }
     .hero .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 46px; }
     .hero .who .class { font-size: 30px; color: var(--muted); font-weight: 400; }
     .hero .health { font-size: 40px; text-align: right; }
@@ -206,7 +211,8 @@
     .CURRENT .initiative { color: var(--bronze); }
     .CURRENT .who, .CURRENT .foe-name { font-weight: 600; color: #f6eedf; }
 
-    .foe { padding: 10px 0 12px; }
+    .foe { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: baseline; column-gap: 18px; padding: 10px 0 12px; }
+    .foe .standees { grid-column: 2; }
     .foe-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 40px; font-style: italic; color: #d6c8b6; }
     .foe-name small { margin-left: 12px; font-size: 24px; font-style: normal; color: var(--muted); }
     .standees { display: flex; flex-wrap: wrap; gap: 10px 30px; margin-top: 8px; }
@@ -386,8 +392,7 @@
   <div id="elements" role="list" aria-label="Elements"></div>
   <div id="combat-head"><h1 id="combat-scenario"></h1><div id="combat-round"></div></div>
   <div id="book">
-    <section class="page"><h2>The party</h2><ol id="party"></ol></section>
-    <section class="page"><h2>Enemies</h2><ol id="foes"></ol></section>
+    <section class="page"><h2>In order of initiative</h2><ol id="order"></ol></section>
   </div>
   <ol id="phases" aria-label="The story so far"></ol>
   <div id="route-marker" aria-hidden="true"></div>
@@ -572,14 +577,20 @@
       : [name, element("small", { className: "class", textContent: ` (${characterClass})` })];
   }
 
-  function heroItem(entry) {
+  // While the cards are picked a hero's initiative stays hidden, as in Secretariat: "??" once it is chosen
+  function initiativeText(entry, choosing) {
+    if (choosing) return entry.is_character && entry.initiative > 0 ? "??" : "";
+    return entry.initiative ?? "";
+  }
+
+  function heroItem(entry, choosing) {
     const low = isLow(entry.health, entry.max_health);
     const width = `${Math.round(100 * entry.health / Math.max(1, entry.max_health))}%`;
     const line = [element("span", { textContent: `level ${entry.level} · ${entry.xp} xp` })];
     if (entry.summons) line.push(element("span", { textContent: `${entry.summons} summon${entry.summons === 1 ? "" : "s"}` }));
     if (entry.conditions.length) line.push(conditionIcons(entry.conditions));
     return element("li", { className: `hero ${entry.turn_state}` }, [
-      element("span", { className: "initiative", textContent: entry.initiative }),
+      element("span", { className: "initiative", textContent: initiativeText(entry, choosing) }),
       element("span", { className: "who" }, heroName(entry)),
       element("span", { className: `health${low ? " low" : ""}` }, [`${entry.health} `, element("small", { textContent: `of ${entry.max_health}` })]),
       element("div", { className: `bar${low ? " low" : ""}` }, [Object.assign(element("i"), { style: `width: ${width}` })]),
@@ -598,21 +609,36 @@
     return element("span", { className: `standee${standee.is_elite ? " elite" : ""}${low ? " low" : ""}` }, children);
   }
 
-  function foeItem(entry) {
+  function foeItem(entry, choosing) {
     const name = element("div", { className: "foe-name", textContent: entry.name });
     if (entry.is_ally) name.append(element("small", { textContent: "ally" }));
     return element("li", { className: `foe ${entry.turn_state}` }, [
+      element("span", { className: "initiative", textContent: initiativeText(entry, choosing) }),
       name, element("div", { className: "standees" }, entry.standees.map(standeeItem)),
     ]);
+  }
+
+  // Zoom the list out until it fits the two pages; a column more than two would fall off the right page
+  const MIN_BOOK_ZOOM = 0.6;
+
+  function fitBook() {
+    const order = byId("order");
+    order.style.setProperty("--fit", "1");
+    for (let zoom = 1; zoom > MIN_BOOK_ZOOM && order.scrollWidth > order.clientWidth + 1; ) {
+      zoom = Math.round((zoom - 0.05) * 100) / 100;
+      order.style.setProperty("--fit", String(zoom));
+    }
   }
 
   function renderCombat(status) {
     const shown = status.game_phase === "scenario_combat" && status.turn_order.length > 0;
     byId("stage").classList.toggle("combat", shown);
     if (!shown) return;
-    byId("book").classList.toggle("choosing", status.choosing_initiative);
-    byId("party").replaceChildren(...status.turn_order.filter((entry) => entry.is_character).map(heroItem));
-    byId("foes").replaceChildren(...status.turn_order.filter((entry) => !entry.is_character).map(foeItem));
+    const choosing = status.choosing_initiative;
+    byId("book").classList.toggle("choosing", choosing);
+    byId("order").replaceChildren(...status.turn_order.map((entry) =>
+      entry.is_character ? heroItem(entry, choosing) : foeItem(entry, choosing)));
+    fitBook();
     const { number, name } = splitScenario(status.scenario);
     byId("combat-scenario").textContent = name ?? "";
     byId("combat-round").replaceChildren(
