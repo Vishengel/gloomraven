@@ -38,8 +38,9 @@ class TurnEntry:
     turn_state: TurnState
     is_ally: bool
     conditions: list[str]  # E.g. ["poison", "strengthen"]. For a monster, see its standees
-    # Characters only: the apps send no initiative for monsters, and their health is per standee
+    # For a monster, from its ability card when Secretariat's deck data could be read; X-Haven sends none
     initiative: int | None
+    # Characters only: a monster's health is per standee
     health: int | None
     max_health: int | None
     level: int | None

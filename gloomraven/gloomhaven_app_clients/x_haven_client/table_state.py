@@ -8,6 +8,8 @@ from gloomraven.data_model.enums import (
 from gloomraven.data_model.game_state import GameState
 from gloomraven.table_state import StandeeStatus, TableState, TurnEntry, TurnState, get_condition_words
 
+HIDDEN_CONDITIONS: frozenset[Condition] = frozenset({Condition.SHIELD, Condition.RETALIATE})
+
 
 def table_state_from_game_state(game_state: GameState) -> TableState:
     return TableState(
@@ -26,9 +28,14 @@ def table_state_from_game_state(game_state: GameState) -> TableState:
 
 
 def _condition_words(conditions: list[Condition]) -> list[str]:
-    # The conditions that stand for a character (an escort's target) mean nothing on their own
+    # The conditions that stand for a character (an escort's target) mean nothing on their own. Shield and retaliate
+    # are left out as with Secretariat, which keeps them hidden: the players read them off the cards
     return get_condition_words(
-        [condition.name for condition in conditions if not condition.name.startswith("CHARACTER")]
+        [
+            condition.name
+            for condition in conditions
+            if not condition.name.startswith("CHARACTER") and condition not in HIDDEN_CONDITIONS
+        ]
     )
 
 
