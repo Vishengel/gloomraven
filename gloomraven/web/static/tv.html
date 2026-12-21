@@ -53,6 +53,8 @@
       position: absolute; top: 58px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 14px;
       color: var(--bronze); font: 500 30px var(--serif); font-variant-caps: all-small-caps; letter-spacing: 0.08em;
     }
+    /* The letter spacing would add to the gap the slopes of A and V leave, so the A gets none */
+    .kern-av { letter-spacing: 0; }
     .masthead svg { width: 40px; height: 40px; fill: var(--bronze); }
     /* Notes in the margin, each after a bronze diamond */
     .note { position: absolute; top: 64px; max-width: 620px; display: flex; align-items: baseline; gap: 12px; font-size: 26px; color: var(--muted); }
@@ -231,14 +233,15 @@
     }
     .gain { display: grid; justify-items: center; gap: 4px; min-width: 0; text-align: center; }
     .gain .who { font-size: 54px; white-space: nowrap; }
-    .gain .who .class { font-size: 36px; color: var(--muted); }
     .gain .who .level { display: block; font-size: 26px; color: var(--muted); }
-    .gain .figures { display: flex; justify-content: center; gap: 56px; margin-top: 22px; }
+    .gain .figures { display: flex; justify-content: center; align-items: start; gap: 56px; margin-top: 22px; }
     .gain .figure { display: grid; justify-items: center; }
     .gain .figure b { font: 600 92px/1 var(--serif); color: #e2c48a; }
     .gain .figure span { font-size: 28px; color: var(--muted); }
+    .gain .figure small { margin-top: 2px; font-size: 24px; white-space: nowrap; color: var(--muted); }
     /* Three or four heroes with gold and checkmarks: smaller figures, so the row fits the stage */
-    #gains.many { gap: 60px; } #gains.many .figures { gap: 30px; } #gains.many .figure b { font-size: 70px; }
+    #gains.many { left: 110px; right: 110px; gap: 48px; } #gains.many .figures { gap: 26px; }
+    #gains.many .figure b { font-size: 64px; } #gains.many .figure span { font-size: 24px; }
     #gains.many .gain .who { font-size: 44px; }
     .gain .loot { max-width: 520px; margin-top: 14px; font-size: 28px; color: #cdbfae; }
 
@@ -270,9 +273,10 @@
     .member > span { font-size: 34px; color: var(--muted); text-align: right; }
     .member > span b { font-weight: 500; color: var(--text); }
     .remind {
-      grid-column: 1 / 3; margin-top: 46px; display: flex; justify-content: center; align-items: baseline; gap: 16px;
+      margin-top: 40px; display: flex; align-items: baseline; gap: 16px;
       font-size: 32px; font-style: italic; color: #e2c48a;
     }
+    .remind[hidden] { display: none; }
     .remind::before { content: ""; width: 10px; height: 10px; rotate: 45deg; background: var(--bronze); translate: 0 -6px; }
 
     /* The TV switch on the phone: Dark lowers a black curtain over everything, Raven shows a calm waiting page */
@@ -368,7 +372,7 @@
 </defs></svg>
 
 <div id="stage">
-  <div class="masthead"><svg aria-hidden="true"><use href="#raven"/></svg>Gloomraven</div>
+  <div class="masthead"><svg aria-hidden="true"><use href="#raven"/></svg><span>Gloomr<span class="kern-av">a</span>ven</span></div>
   <div id="warning" class="note" hidden></div>
   <div id="music" class="note" hidden></div>
 
@@ -408,15 +412,15 @@
         <div class="stat"><span class="k">Prosperity</span><div class="track" id="prosperity-track"></div><span class="v" id="prosperity"></span></div>
         <div class="stat"><span class="k">Reputation</span><span></span><span class="v" id="reputation"></span></div>
         <div class="stat"><span class="k">Gold donated to the sanctuary</span><span></span><span class="v" id="donations"></span></div>
+        <div class="remind" id="remind" hidden></div>
       </div>
       <div id="members"></div>
-      <div class="remind" id="remind" hidden></div>
     </div>
   </section>
 
   <div id="raven-page" aria-hidden="true">
     <svg><use href="#raven"/></svg>
-    <h1>Gloomraven</h1>
+    <h1>Gloomr<span class="kern-av">a</span>ven</h1>
     <div class="divider"><svg><use href="#ornament"/></svg></div>
   </div>
   <div id="curtain" aria-hidden="true"></div>
@@ -617,11 +621,12 @@
     );
   }
 
-  // Wrap-up: the experience each character earned in the scenario, as the game app counted it
+  // Wrap-up: what each character took from the scenario. Once it is finished in Secretariat, the totals from the campaign
 
   function renderWrapUp(status) {
     const heroes = status.turn_order.filter((entry) => entry.is_character);
-    const { name } = splitScenario(status.scenario);
+    // A scenario finished in Secretariat is gone from the table, so its name comes from the campaign
+    const { name } = splitScenario(status.scenario ?? campaign?.last_scenario?.name);
     const shown = status.game_phase === "wrap_up" && heroes.length > 0 && name !== null;
     byId("stage").classList.toggle("wrapup", shown);
     if (!shown) return;
@@ -632,15 +637,24 @@
     byId("gains").classList.toggle("many", heroes.length > 2);
     byId("gains").replaceChildren(...heroes.map((hero) => {
       const gained = campaignGains(hero, status.scenario);
-      const figure = (value, word) => element("div", { className: "figure" }, [
+      const figure = (value, word, note = null) => element("div", { className: "figure" }, [
         element("b", { textContent: `+${value}` }), element("span", { textContent: word }),
+        ...(note ? [element("small", { textContent: note })] : []),
       ]);
+      // Secretariat adds the bonus for the scenario level to what was earned in play
+      const bonus = gained ? gained.experience_gained - gained.scenario_experience : 0;
+      const experience = gained
+        ? figure(gained.experience_gained, "experience", bonus > 0 ? `${gained.scenario_experience} + ${bonus} bonus` : null)
+        : figure(hero.xp, "experience");
+      // The class on the level line, so four names fit side by side
+      const hasClass = hero.character_class && hero.character_class !== hero.name;
       return element("li", { className: "gain" }, [
         element("div", { className: "who" }, [
-          ...heroName(hero), element("small", { className: "level", textContent: `level ${hero.level}` }),
+          hero.name,
+          element("small", { className: "level", textContent: `${hasClass ? `${hero.character_class} · ` : ""}level ${hero.level}` }),
         ]),
         element("div", { className: "figures" }, [
-          figure(hero.xp, "experience"),
+          experience,
           ...(gained ? [figure(gained.gold_gained, "gold")] : []),
           ...(gained?.battle_goal_checks_gained ? [figure(gained.battle_goal_checks_gained, gained.battle_goal_checks_gained === 1 ? "checkmark" : "checkmarks")] : []),
         ]),
