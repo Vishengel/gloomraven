@@ -13,6 +13,9 @@ class Config(BaseConfig):
     # Windows can send 255.255.255.255 out of the wrong network adapter (e.g. a Hyper-V switch).
     # Set this to your LAN's broadcast address, e.g. 192.168.178.255, if WiZ discovery finds no lights
     wiz_broadcast_address: str = "255.255.255.255"
+    # Called with a POST when the lights are switched off in the web UI, which then leaves them to it instead of turning
+    # them off, e.g. a Home Assistant webhook that turns on your usual scene. Empty: the lights are turned off
+    lights_off_webhook_url: str | None = None
 
 
 CONFIG = Config()

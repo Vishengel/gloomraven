@@ -44,6 +44,11 @@ class GloomravenManager:
     def connected(self) -> bool:
         return any(game_app.connected for game_app in self.game_apps)
 
+    def get_scenario(self) -> tuple[str | None, str | None]:
+        """Give the scenario on the table and its campaign, as X-Haven names them."""
+        table_state = self.table_state
+        return (table_state.scenario, table_state.campaign) if table_state else (None, None)
+
     def run(self) -> None:
         """Follow the game apps until interrupted. The lights are restored however this exits."""
         with self.smartlight_controller or nullcontext():
@@ -80,6 +85,11 @@ class GloomravenManager:
         """Follow a new table state. Runs on the thread of the app that sent it."""
         self.table_state = table_state
         if self.smartlight_controller:
-            self.smartlight_controller.update(table_state.scenario, table_state.campaign, table_state.elements)
+            self.smartlight_controller.update(
+                table_state.scenario,
+                table_state.campaign,
+                table_state.elements,
+                table_state.consumed_elements,
+            )
         for listener in self._element_listeners:
             listener.on_elements(table_state.elements)

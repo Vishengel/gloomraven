@@ -97,7 +97,7 @@ if __name__ == "__main__":
     if gloomraven_manager.smartlight_controller:
         gloomraven_manager.smartlight_controller.apply_settings(settings)
     spotify_client = SpotifyClient() if MUSIC_CONFIG.spotify_configured else None
-    music_player = MusicPlayer(spotify_client) if spotify_client else None
+    music_player = MusicPlayer(spotify_client, gloomraven_manager.get_scenario) if spotify_client else None
     if music_player:
         music_player.apply_settings(settings.music)
         gloomraven_manager.add_game_phase_listener(music_player)

@@ -57,6 +57,8 @@ class TableState:
     choosing_initiative: bool  # While the players pick their cards, before the turns of a round are played
     elements: dict[Element, ElementLevel] = field(default_factory=dict)
     turn_order: list[TurnEntry] = field(default_factory=list)  # Empty without a scenario
+    # Used this turn: inert in elements, but only gone at the end of the turn. Secretariat only, X-Haven lacks the state
+    consumed_elements: frozenset[Element] = frozenset()
 
     @property
     def active_elements(self) -> dict[Element, ElementLevel]:

@@ -1,19 +1,35 @@
 import logging
 import random
+from collections.abc import Callable
 from threading import Event, Thread
 
 from gloomraven.game_phase import GAME_PHASE_TITLES, GamePhase
 from gloomraven.music.spotify_client import SpotifyClient, SpotifyError
 from gloomraven.settings import MusicSettings
+from gloomraven.smartlight_control.scenario_surroundings import find_surroundings
+from gloomraven.smartlight_control.surroundings import Surroundings
 
 logger = logging.getLogger(__name__)
 
+# The phases of the scenario itself, which play the songs of its surroundings when a playlist is tagged with them
+SURROUNDINGS_PHASES: frozenset[GamePhase] = frozenset({GamePhase.SCENARIO_INTRO, GamePhase.SCENARIO_COMBAT})
+
 
 class MusicPlayer:
-    """Play the playlist of each picked game phase on Spotify, within the theme if one is set. A phase listener."""
+    """
+    Play the playlist of each picked game phase on Spotify, within the theme if one is set. A phase listener.
 
-    def __init__(self, spotify_client: SpotifyClient):
+    In the scenario's own phases, the songs of the playlists tagged with its surroundings, e.g. "crypt", if there are.
+    """
+
+    def __init__(
+        self,
+        spotify_client: SpotifyClient,
+        get_scenario: Callable[[], tuple[str | None, str | None]] | None = None,
+    ):
+        """:param get_scenario: Gives the scenario on the table and its campaign, as X-Haven names them."""
         self.spotify_client = spotify_client
+        self.get_scenario = get_scenario
         self.settings = MusicSettings()
         self.status: str | None = None  # What the music did last, for the web UI. Replaced as a whole
 
@@ -58,6 +74,10 @@ class MusicPlayer:
             self.status = f"No playlist for {title}, so the music is left alone"
             return
         try:
+            if surroundings_status := self._play_surroundings_if_tagged(game_phase):
+                logger.info(surroundings_status)
+                self.status = surroundings_status
+                return
             if settings.theme and (track_uris := self._find_theme_tracks(playlist_id, settings.theme)):
                 device_name = self.spotify_client.play_tracks(random.sample(track_uris, len(track_uris)))
                 status = (
@@ -74,6 +94,31 @@ class MusicPlayer:
             return
         logger.info("%s (playlist %s)", status, playlist_id)
         self.status = status
+
+    def _play_surroundings_if_tagged(self, game_phase: GamePhase) -> str | None:
+        """Play the songs for the scenario's surroundings, if the phase and a tagged playlist call for it; say what."""
+        if game_phase not in SURROUNDINGS_PHASES or self.get_scenario is None:
+            return None
+        scenario, campaign = self.get_scenario()
+        surroundings = find_surroundings(scenario, campaign) if scenario else None
+        if surroundings is None or not (track_uris := self._find_tagged_tracks(surroundings)):
+            return None
+        device_name = self.spotify_client.play_tracks(random.sample(track_uris, len(track_uris)))
+        return f"Playing the {len(track_uris)} {surroundings.value} songs for {scenario} on {device_name}"
+
+    def _find_tagged_tracks(self, surroundings: Surroundings) -> list[str]:
+        """Find the songs of the Gloomraven playlists tagged with the surroundings, whatever the tag's case."""
+        tagged_ids = [
+            playlist.id
+            for playlist in self.spotify_client.fetch_my_playlists()
+            if playlist.in_gloomraven and surroundings.value in (tag.casefold() for tag in playlist.tags)
+        ]
+        # dict.fromkeys drops a song that's in two of the playlists, keeping the order
+        return list(
+            dict.fromkeys(
+                uri for playlist_id in tagged_ids for uri in self.spotify_client.fetch_track_uris(playlist_id)
+            )
+        )
 
     def _find_theme_tracks(self, playlist_id: str, theme: str) -> list[str]:
         """Find the playlist's songs that are also in a playlist tagged with the theme, whatever the tag's case."""
